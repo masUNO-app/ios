@@ -794,10 +794,12 @@ private struct ProfileStep: View {
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 4)
-            FlowLayout(spacing: 8) {
-                // The server's catalog, so a sport added there can be picked at sign-up.
-                ForEach(store.interestActivities) { sport in
-                    SportToggle(sport: sport, isOn: viewModel.interests.contains(sport)) { viewModel.toggle(sport) }
+            // The server's catalog, so a sport added there can be picked at sign-up; sports, then esports.
+            ActivitySections(activities: store.interestActivities) { group in
+                FlowLayout(spacing: 8) {
+                    ForEach(group) { sport in
+                        SportToggle(sport: sport, isOn: viewModel.interests.contains(sport)) { viewModel.toggle(sport) }
+                    }
                 }
             }
             .task { await store.loadCatalogIfNeeded() }

@@ -31,4 +31,25 @@ nonisolated struct Catalog: Hashable, Sendable, Codable {
     func kind(_ slug: String) -> ActivityKind {
         kinds.first { $0.slug == slug } ?? .fallback(slug)
     }
+
+    /// Activities split by kind, kinds in catalog order and each one's activities in the order given:
+    /// Sports, then Esports. Kinds with nothing given are left out.
+    func grouped(_ activities: [Activity]) -> [ActivityGroup] {
+        var order: [String] = []
+        var bySlug: [String: [Activity]] = [:]
+        for activity in activities {
+            if bySlug[activity.kind] == nil { order.append(activity.kind) }
+            bySlug[activity.kind, default: []].append(activity)
+        }
+        return order
+            .map { ActivityGroup(kind: kind($0), activities: bySlug[$0] ?? []) }
+            .sorted { $0.kind.sortOrder < $1.kind.sortOrder }
+    }
+}
+
+/// One kind's activities, under its own heading in the pickers and as its own run on Welcome.
+nonisolated struct ActivityGroup: Identifiable, Hashable, Sendable {
+    var kind: ActivityKind
+    var activities: [Activity]
+    var id: String { kind.slug }
 }

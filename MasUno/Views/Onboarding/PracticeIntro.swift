@@ -11,10 +11,12 @@ struct SportsStep: View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 2)
 
         OnboardingPage(title: "What do you play?", message: "Pick as many as you like. We'll use your first pick for a quick practice round.") {
-            LazyVGrid(columns: columns, spacing: 12) {
-                // The server's catalog, so an activity added there can be picked here.
-                ForEach(store.interestActivities) { sport in
-                    SportTile(sport: sport, isOn: viewModel.picks.contains(sport)) { viewModel.togglePick(sport) }
+            // The server's catalog, so an activity added there can be picked here; sports, then esports.
+            ActivitySections(activities: store.interestActivities, spacing: 20) { group in
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(group) { sport in
+                        SportTile(sport: sport, isOn: viewModel.picks.contains(sport)) { viewModel.togglePick(sport) }
+                    }
                 }
             }
             .task { await store.loadCatalogIfNeeded() }

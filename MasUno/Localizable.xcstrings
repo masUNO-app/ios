@@ -31,6 +31,16 @@
         }
       }
     },
+    "Need a fifth for Overwatch" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta el quinto para Overwatch"
+          }
+        }
+      }
+    },
     "Need a fifth for Valorant" : {
       "localizations" : {
         "es" : {
@@ -41,12 +51,72 @@
         }
       }
     },
+    "Need a fourth for Mario Kart" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta el cuarto para Mario Kart"
+          }
+        }
+      }
+    },
+    "Need a fourth for squads" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta el cuarto para el escuadrón"
+          }
+        }
+      }
+    },
+    "Need a fourth for the crew" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta el cuarto para la banda"
+          }
+        }
+      }
+    },
+    "Need a sixth for Deadlock" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta el sexto para Deadlock"
+          }
+        }
+      }
+    },
+    "Need a sixth for Rivals" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta el sexto para Rivals"
+          }
+        }
+      }
+    },
     "Need a support for League" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Falta un support para League"
+          }
+        }
+      }
+    },
+    "Need a third for 3s" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta el tercero para el 3 contra 3"
           }
         }
       }
@@ -67,6 +137,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uno más y somos cinco"
+          }
+        }
+      }
+    },
+    "One more for a Smash free-for-all" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uno más para un todos contra todos de Smash"
+          }
+        }
+      }
+    },
+    "One more for the Minecraft build" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uno más para construir en Minecraft"
           }
         }
       }
@@ -157,6 +247,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Qué haría masUNO mejor para ti?"
+          }
+        }
+      }
+    },
+    "Who's up next on Tekken?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quién sigue en Tekken?"
+          }
+        }
+      }
+    },
+    "Winner stays on. You're up?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El que gana se queda. ¿Te toca?"
           }
         }
       }

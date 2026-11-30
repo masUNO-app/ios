@@ -42,7 +42,8 @@ select is(
     array['sport', 'esports'], '1.0 gets esports too');
 select is(
     (select array_agg(a->>'slug' order by ord) from jsonb_array_elements(public.activity_catalog('1.0')->'activities') with ordinality t(a, ord)),
-    array['basketball', 'tennis', 'soccer', 'volleyball', 'padel', 'valorant', 'csgo', 'league', 'gta6'], 'with its four titles');
+    array['basketball', 'tennis', 'soccer', 'volleyball', 'padel', 'valorant', 'csgo', 'league', 'gta6',
+           'minecraft', 'fortnite', 'deadlock', 'rocketleague', 'tekken', 'streetfighter', 'roblox', 'mariokart', 'smash', 'overwatch', 'marvelrivals'], 'with its fifteen titles');
 select is(jsonb_array_length(public.activity_catalog('0.10')->'kinds'), 1, 'esports waits for 1.0 (20261126000200)');
 select is(jsonb_array_length(public.activity_catalog('not a version')->'kinds'), 1, 'a version that can''t be read gets the base catalog');
 select is(public.activity_catalog('1.0')->'kinds'->1->>'supports_rotation', 'true', 'esports turns round nights on');

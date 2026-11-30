@@ -19,10 +19,12 @@ struct FilterSheet: View {
                         .font(.rounded(.footnote, .bold))
                         .foregroundStyle(Theme.ink)
                         .accessibilityAddTraits(.isHeader)
-                    FlowLayout(spacing: 8) {
-                        ForEach(store.postableActivities) { sport in
-                            SportToggle(sport: sport, isOn: viewModel.sportFilter.contains(sport)) {
-                                viewModel.toggleSport(sport)
+                    ActivitySections(activities: store.postableActivities, spacing: 10) { group in
+                        FlowLayout(spacing: 8) {
+                            ForEach(group) { sport in
+                                SportToggle(sport: sport, isOn: viewModel.sportFilter.contains(sport)) {
+                                    viewModel.toggleSport(sport)
+                                }
                             }
                         }
                     }

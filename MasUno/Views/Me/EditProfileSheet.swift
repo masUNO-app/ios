@@ -36,9 +36,11 @@ struct EditProfileSheet: View {
                     .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.top, 4)
-                FlowLayout(spacing: 8) {
-                    ForEach(store.interestActivities) { sport in
-                        SportToggle(sport: sport, isOn: viewModel.interests.contains(sport)) { viewModel.toggle(sport) }
+                ActivitySections(activities: store.interestActivities) { group in
+                    FlowLayout(spacing: 8) {
+                        ForEach(group) { sport in
+                            SportToggle(sport: sport, isOn: viewModel.interests.contains(sport)) { viewModel.toggle(sport) }
+                        }
                     }
                 }
                 if let error = viewModel.interestsError ?? viewModel.saveError {

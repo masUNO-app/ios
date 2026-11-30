@@ -234,13 +234,20 @@ nonisolated enum CourtLayout {
         case (.basketball, 5...6):
             let points = [(107, 166), (295, 187), (201, 267), (75, 284), (327, 296), (145, 357)]
             return Slots(points: Array(points.prefix(count)).map(point), tokenSize: 44, showsNames: true, featured: 2)
-        case (_, 3...4):
-            let points = [(111, 184), (295, 178), (126, 314), (287, 308)]
-            return Slots(points: Array(points.prefix(count)).map(point), tokenSize: 44, showsNames: true, featured: 2)
-        case (.screen, 4...5):
+        case (.screen, 2):
+            // A 1v1: one each side of the split.
+            return Slots(points: [(115, 213), (287, 213)].map(point), tokenSize: 44, showsNames: true, featured: 0)
+        case (.screen, 3...5):
             // Around the screen as on the website's esports hero, clear of the bottom of the court.
             let points = [(52, 246), (92, 168), (262, 164), (262, 280), (346, 214)]
             return Slots(points: Array(points.prefix(count)).map(point), tokenSize: 44, showsNames: true, featured: 1)
+        case (.screen, 6):
+            // Three a side, like a 6v6 lineup screen.
+            let points = [(92, 150), (310, 150), (150, 224), (252, 224), (92, 298), (310, 298)]
+            return Slots(points: points.map(point), tokenSize: 44, showsNames: true, featured: 2)
+        case (_, 3...4):
+            let points = [(111, 184), (295, 178), (126, 314), (287, 308)]
+            return Slots(points: Array(points.prefix(count)).map(point), tokenSize: 44, showsNames: true, featured: 2)
         case (.soccer, 9...10):
             let points = [(62, 163), (155, 155), (252, 166), (344, 155), (105, 250), (201, 242), (299, 252), (78, 337), (201, 328), (322, 339)]
             return Slots(points: Array(points.prefix(count)).map(point), tokenSize: 44, showsNames: true, featured: 5)

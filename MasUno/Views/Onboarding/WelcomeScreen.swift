@@ -28,8 +28,10 @@ struct WelcomeScreen: View {
 
     /// How long each sport stays up, as on the website.
     static let interval: Duration = .milliseconds(4200)
-    /// The catalog's activities: esports too from 1.0.
-    private var sports: [Activity] { PracticeRound.welcomeSports(from: store.activities) }
+    /// The catalog's activities by kind: the sports, then (from 1.0) the esports. Two runs, one
+    /// after the other, so the dots only ever show one kind's worth.
+    private var groups: [ActivityGroup] { store.grouped(PracticeRound.welcomeSports(from: store.activities)) }
+    private var sports: [Activity] { groups.flatMap(\.activities) }
 
     private var sport: Activity { sports[sportIndex % sports.count] }
     private var court: (people: [PersonSummary], capacity: Int) { PracticeRound.welcomeCourt(for: sport) }
@@ -159,7 +161,7 @@ struct WelcomeScreen: View {
                 .position(x: inset + spot.x * scale, y: spot.y * scale + (tagIsAbove ? -shift : shift))
                 .animation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.25), value: sportIndex)
 
-            SportDots(sports: sports, selection: sportIndex % sports.count, fill: fill)
+            SportDots(groups: groups, selection: sportIndex % sports.count, fill: fill)
                 .position(x: width / 2, y: sheetTop - 30)
         }
         .frame(width: width, alignment: .topLeading)
@@ -233,16 +235,37 @@ private struct SpotTag: View {
     }
 }
 
-/// Which sport is up: a dot per sport on a Liquid Glass pill; the active one widens to show its
-/// emoji and fills left to right as its timer.
+/// Which sport is up: a dot per activity of the kind that's playing on a Liquid Glass pill, and the
+/// other kinds folded to their names ("Esports"), so the sports run hands off to the esports one.
+/// The active dot widens to show its emoji and fills left to right as its timer.
 private struct SportDots: View {
-    var sports: [Activity]
+    var groups: [ActivityGroup]
+    /// Across all the groups, in order.
     var selection: Int
     var fill: CGFloat
 
+    /// The group that's up, and the dot within it.
+    private var position: (group: Int, index: Int) {
+        var rest = selection
+        for (index, group) in groups.enumerated() {
+            if rest < group.activities.count { return (index, rest) }
+            rest -= group.activities.count
+        }
+        return (0, 0)
+    }
+
     var body: some View {
+        let position = position
         HStack(spacing: 12) {
-            ForEach(sports.indices, id: \.self) { dot($0) }
+            ForEach(groups.indices, id: \.self) { index in
+                if index == position.group {
+                    dots(groups[index].activities, active: position.index)
+                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                } else {
+                    label(groups[index].kind)
+                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                }
+            }
         }
         .padding(.horizontal, 12)
         .frame(height: 44)
@@ -252,10 +275,17 @@ private struct SportDots: View {
         .animation(.spring(duration: 0.5, bounce: 0.2), value: selection)
     }
 
-    @ViewBuilder
-    private func dot(_ index: Int) -> some View {
-        let isActive = index == selection
-        let sport = sports[index]
+    /// A long run (the esports) packs its dots closer, so the pill still fits a phone.
+    private func dots(_ sports: [Activity], active: Int) -> some View {
+        let isLong = sports.count > 8
+        return HStack(spacing: isLong ? 6 : 12) {
+            ForEach(sports.indices, id: \.self) { index in
+                dot(sports[index], isActive: index == active, isLong: isLong)
+            }
+        }
+    }
+
+    private func dot(_ sport: Activity, isActive: Bool, isLong: Bool) -> some View {
         ZStack {
             Capsule().fill(isActive ? Color.white.opacity(0.55) : Theme.ink.opacity(0.4))
             if isActive {
@@ -268,7 +298,19 @@ private struct SportDots: View {
             }
         }
         .clipShape(.capsule)
-        .frame(width: isActive ? 60 : 8, height: isActive ? 32 : 8)
+        .frame(width: isActive ? (isLong ? 48 : 60) : (isLong ? 6 : 8), height: isActive ? 32 : (isLong ? 6 : 8))
+    }
+
+    /// The kind that isn't up: its name, small. A picture like the rest, so a fixed size.
+    private func label(_ kind: ActivityKind) -> some View {
+        Text(verbatim: kind.name)
+            .font(.system(size: 12, weight: .bold, design: .rounded))
+            .foregroundStyle(Theme.ink.opacity(0.75))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background(Theme.ink.opacity(0.1), in: .capsule)
     }
 }
 

@@ -53,5 +53,16 @@ nonisolated struct Activity: Identifiable, Hashable, Sendable, Codable {
         Activity(slug: "csgo", kind: esportsKind, labelEN: "CS:GO", labelES: "CS:GO", emoji: "💣", sortOrder: 101, colorHex: "#E8B33A"),
         Activity(slug: "league", kind: esportsKind, labelEN: "League of Legends", labelES: "League of Legends", emoji: "🐉", sortOrder: 102, colorHex: "#4FC7B8"),
         Activity(slug: "gta6", kind: esportsKind, labelEN: "GTA 6", labelES: "GTA 6", emoji: "🌴", sortOrder: 103, colorHex: "#F07FC0"),
+        Activity(slug: "minecraft", kind: esportsKind, labelEN: "Minecraft", labelES: "Minecraft", emoji: "⛏️", sortOrder: 104, colorHex: "#7CC46A"),
+        Activity(slug: "fortnite", kind: esportsKind, labelEN: "Fortnite", labelES: "Fortnite", emoji: "🪂", sortOrder: 105, colorHex: "#B39DF2"),
+        Activity(slug: "deadlock", kind: esportsKind, labelEN: "Deadlock", labelES: "Deadlock", emoji: "🔮", sortOrder: 106, colorHex: "#C9A66B"),
+        Activity(slug: "rocketleague", kind: esportsKind, labelEN: "Rocket League", labelES: "Rocket League", emoji: "🚗", sortOrder: 107, colorHex: "#5CB2F2"),
+        Activity(slug: "tekken", kind: esportsKind, labelEN: "Tekken", labelES: "Tekken", emoji: "👊", sortOrder: 108, colorHex: "#D9A3E8"),
+        Activity(slug: "streetfighter", kind: esportsKind, labelEN: "Street Fighter", labelES: "Street Fighter", emoji: "🥋", sortOrder: 109, colorHex: "#EE7A86"),
+        Activity(slug: "roblox", kind: esportsKind, labelEN: "Roblox", labelES: "Roblox", emoji: "🧱", sortOrder: 110, colorHex: "#A7B6C8"),
+        Activity(slug: "mariokart", kind: esportsKind, labelEN: "Mario Kart", labelES: "Mario Kart", emoji: "🏎️", sortOrder: 111, colorHex: "#F2CC4A"),
+        Activity(slug: "smash", kind: esportsKind, labelEN: "Super Smash Bros.", labelES: "Super Smash Bros.", emoji: "💥", sortOrder: 112, colorHex: "#F59AC9"),
+        Activity(slug: "overwatch", kind: esportsKind, labelEN: "Overwatch", labelES: "Overwatch", emoji: "🛡️", sortOrder: 113, colorHex: "#F7C08A"),
+        Activity(slug: "marvelrivals", kind: esportsKind, labelEN: "Marvel Rivals", labelES: "Marvel Rivals", emoji: "🦸", sortOrder: 114, colorHex: "#E8845C"),
     ]
 }

@@ -257,6 +257,11 @@ final class GameStore {
         activityCatalog.kind(slug)
     }
 
+    /// Activities under their kinds: the pickers' "Sports" and "Esports" sections.
+    func grouped(_ activities: [Activity]) -> [ActivityGroup] {
+        activityCatalog.grouped(activities)
+    }
+
     // MARK: Props (1.0)
 
     /// Who you can give props to after a plan, or a round night's round (from 0). Closed for a guest.

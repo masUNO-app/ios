@@ -231,4 +231,23 @@ struct OnboardingCatalogTests {
         #expect(store.interestActivities.contains { $0.slug == "gta6" })
         #expect(PracticeRound.welcomeSports(from: store.activities).contains { $0.slug == "gta6" })
     }
+
+    /// The pickers' sections and Welcome's two runs: sports first, then esports, each in order.
+    @Test func activitiesGroupByKindInCatalogOrder() {
+        let catalog = Catalog(kinds: ActivityKind.builtIn, activities: Activity.builtIn + Activity.esports)
+        let groups = catalog.grouped(Activity.esports.reversed() + Activity.builtIn)
+        #expect(groups.map(\.kind.slug) == [Activity.sportKind, Activity.esportsKind])
+        #expect(groups[0].activities == Activity.builtIn)
+        #expect(groups[1].activities == Activity.esports.reversed())
+        #expect(catalog.grouped(Activity.builtIn).count == 1)
+    }
+
+    /// Every game's Welcome court is one short of a full team, with a spot on the screen for each.
+    @Test(arguments: Activity.esports)
+    func everyGameHasAWelcomeCourt(_ game: Activity) {
+        let court = PracticeRound.welcomeCourt(for: game)
+        #expect(court.people.count == court.capacity - 1)
+        #expect(CourtLayout.slots(for: .screen, count: court.capacity).points.count == court.capacity)
+        #expect(PracticeRound.capacity(for: game) >= court.capacity)
+    }
 }

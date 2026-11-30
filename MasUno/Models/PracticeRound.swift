@@ -62,9 +62,24 @@ enum PracticeRound {
         case "soccer": ([diego, sam, nina, jules, leo, maya, ben], 10)
         case "volleyball": ([sam, nina, jules, leo, maya, priya, diego], 11)
         case "padel": ([sofia, nina, ben], 4)
-        // A 5-stack around the screen, as on the website: four in, one to go.
-        case _ where sport.isEsport: ([ricardo, maya, sofia, diego], 5)
+        // A team around the screen, as on the website, one short: a 5-stack by default.
+        case _ where sport.isEsport: (Array(gamers.prefix(teamSize(for: sport) - 1)), teamSize(for: sport))
         default: ([alex, ricardo], 6)
+        }
+    }
+
+    /// The same faces in every game's lineup, so they stay put as the carousel moves along.
+    private static let gamers = [ricardo, maya, sofia, diego, leo]
+
+    /// One side of a match: 1v1 fighters, Rocket League's 3s, squads of four, 6v6 hero shooters,
+    /// and a 5-stack for the rest.
+    static func teamSize(for sport: Activity) -> Int {
+        switch sport.slug {
+        case "tekken", "streetfighter": 2
+        case "rocketleague": 3
+        case "gta6", "fortnite", "mariokart", "smash": 4
+        case "deadlock", "marvelrivals": 6
+        default: 5
         }
     }
 
@@ -79,6 +94,17 @@ enum PracticeRound {
         case "valorant": String.app("Need a fifth for Valorant")
         case "csgo": String.app("One more for a 5-stack")
         case "league": String.app("Need a support for League")
+        case "gta6": String.app("Need a fourth for the crew")
+        case "minecraft": String.app("One more for the Minecraft build")
+        case "fortnite": String.app("Need a fourth for squads")
+        case "deadlock": String.app("Need a sixth for Deadlock")
+        case "rocketleague": String.app("Need a third for 3s")
+        case "tekken": String.app("Who's up next on Tekken?")
+        case "streetfighter": String.app("Winner stays on. You're up?")
+        case "mariokart": String.app("Need a fourth for Mario Kart")
+        case "smash": String.app("One more for a Smash free-for-all")
+        case "overwatch": String.app("Need a fifth for Overwatch")
+        case "marvelrivals": String.app("Need a sixth for Rivals")
         // An activity added on the server after this build.
         default: String.app("Need one more for \(sport.name)")
         }
@@ -92,7 +118,11 @@ enum PracticeRound {
         case "tennis", "padel": 4
         case "soccer": 10
         case "volleyball": 12
-        default: sport.isEsport ? 5 : 6
+        // A fighting-game or party night: people take turns, so it runs bigger than one match.
+        case "tekken", "streetfighter", "smash": 8
+        case "rocketleague": 6
+        case _ where sport.isEsport: teamSize(for: sport)
+        default: 6
         }
     }
 
