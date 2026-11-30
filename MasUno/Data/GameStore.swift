@@ -25,6 +25,9 @@ final class GameStore {
     /// Kinds of plans and their activities (`activity_catalog`): the cached or built-in one until
     /// the first fetch.
     private(set) var activityCatalog: Catalog
+    /// A catalog came from the server since launch. The cached one has a `fetchedAt` too, so that
+    /// can't say whether this launch has asked yet.
+    @ObservationIgnored private var catalogFetchedThisLaunch = false
     /// For Who's going: per person, how many different people gave each prop (`loadPropCounts`).
     /// Empty for anyone with fewer than 3.
     private var propCountsByPerson: [UUID: [Prop: Int]] = [:]
@@ -945,6 +948,7 @@ final class GameStore {
             let fetched = try await catalogReads.value(for: "activities") { [catalog] in try await catalog.fetchCatalog() }
             guard context == sessionID, !Task.isCancelled, !fetched.activities.isEmpty else { return }
             activityCatalog = fetched
+            catalogFetchedThisLaunch = true
             // Games already held keep the look they were fetched with; give them the new one.
             for (id, game) in cache {
                 if let fresh = fetched.activity(slug: game.activity.slug), fresh != game.activity {
@@ -954,10 +958,10 @@ final class GameStore {
         } catch { /* Retain the cached or built-in catalog, including after cancellation. */ }
     }
 
-    /// Before sign-up's interest picker, which can come before the first `load()`. Fetches only
-    /// when nothing has come from the server yet.
+    /// Before Welcome and sign-up's pickers, which can come before the first `load()`. Fetches once a
+    /// launch: the cached catalog shows meanwhile, but may be from before an activity was added.
     func loadCatalogIfNeeded() async {
-        guard activityCatalog.fetchedAt == nil else { return }
+        guard !catalogFetchedThisLaunch else { return }
         await loadActivities()
     }
 

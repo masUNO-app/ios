@@ -203,3 +203,32 @@ struct CatalogTests {
         #expect(plan.rounds[1].revealsAt == plan.rounds[0].endsAt)
     }
 }
+
+/// A phone that saved yesterday's catalog, from before GTA 6, opens onboarding signed out.
+@MainActor
+private final class CachedCatalog: AppConfigRepository {
+    let backend = MockBackend(esports: true)
+    func fetchAppConfig() async throws -> AppConfig { try await backend.fetchAppConfig() }
+    func fetchCatalog() async throws -> Catalog { try await backend.fetchCatalog() }
+    func fetchUniversities() async throws -> [University] { try await backend.fetchUniversities() }
+    var startingCatalog: Catalog {
+        Catalog(kinds: ActivityKind.builtIn, activities: Activity.builtIn + Activity.esports.filter { $0.slug != "gta6" },
+                fetchedAt: .now.addingTimeInterval(-86_400))
+    }
+}
+
+@MainActor
+struct OnboardingCatalogTests {
+    @Test func onboardingFetchesPastAnOldCachedCatalog() async {
+        let catalog = CachedCatalog()
+        let backend = catalog.backend
+        let store = GameStore(
+            games: backend, profiles: backend, safety: backend, chat: backend, catalog: catalog,
+            defaults: UserDefaults(suiteName: "OnboardingCatalogTests.\(UUID().uuidString)")!
+        )
+        #expect(!store.interestActivities.contains { $0.slug == "gta6" })
+        await store.loadCatalogIfNeeded()
+        #expect(store.interestActivities.contains { $0.slug == "gta6" })
+        #expect(PracticeRound.welcomeSports(from: store.activities).contains { $0.slug == "gta6" })
+    }
+}
