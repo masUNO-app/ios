@@ -52,5 +52,6 @@ nonisolated struct Activity: Identifiable, Hashable, Sendable, Codable {
         Activity(slug: "valorant", kind: esportsKind, labelEN: "Valorant", labelES: "Valorant", emoji: "🎯", sortOrder: 100, colorHex: "#F06F7E"),
         Activity(slug: "csgo", kind: esportsKind, labelEN: "CS:GO", labelES: "CS:GO", emoji: "💣", sortOrder: 101, colorHex: "#E8B33A"),
         Activity(slug: "league", kind: esportsKind, labelEN: "League of Legends", labelES: "League of Legends", emoji: "🐉", sortOrder: 102, colorHex: "#4FC7B8"),
+        Activity(slug: "gta6", kind: esportsKind, labelEN: "GTA 6", labelES: "GTA 6", emoji: "🌴", sortOrder: 103, colorHex: "#F07FC0"),
     ]
 }

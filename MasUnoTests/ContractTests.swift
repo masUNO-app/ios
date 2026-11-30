@@ -879,7 +879,7 @@ struct OnboardingFlowTests {
     @Test func welcomeCarouselFollowsTheCatalog() {
         #expect(PracticeRound.welcomeSports(from: []) == PracticeRound.welcomeSports)
         let carousel = PracticeRound.welcomeSports(from: Activity.esports + Activity.builtIn)
-        #expect(carousel.map(\.slug) == ["basketball", "tennis", "soccer", "volleyball", "padel", "valorant", "csgo", "league"])
+        #expect(carousel.map(\.slug) == ["basketball", "tennis", "soccer", "volleyball", "padel", "valorant", "csgo", "league", "gta6"])
 
         var retired = MockFixtures.activity("padel")
         retired.active = false
