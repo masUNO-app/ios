@@ -33,6 +33,8 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261127000000_props` | Props after every plan and the opt-in monthly leaderboard (1.0), behind `app_config.props_enabled` |
 | `20261128000000_email_codes` | Email codes (1.0, N39): the request starts when the sign-up code is entered (`auth_users_email_verified` → `private.signup_verified`), `signup_requests.verified_at`, `signup_status()` answers `'unverified'`, `app_config.signup_auto_approve` and `private.set_signup_auto_approve`, the hourly `delete-unverified-signups`, and accounts waiting from before enter a code on their next sign-in |
 | `20261128000100_email_codes_fail_closed` | Email codes fail closed: a password account confirmed without a code (Confirm email off, or made in the dashboard and not allowlisted) waits for approval as in N36, with an alert saying it isn't verified; a password account with no record waits; `approve_signup` approves one with no request |
+| `20261130000000_gta6` | GTA 6 joins the esports titles (1.0) |
+| `20261130000100_feedback` | In-app feedback (1.0): `public.feedback` (team-only), `send_feedback(p_kind, p_message, p_app_version, p_device)` with 5 an hour, and an alert with the message to the report webhook. Applied by hand to dev on Nov 30 |
 
 ## Local setup
 

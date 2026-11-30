@@ -10,6 +10,7 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
     private(set) var state: AuthState
     private(set) var games: [Game]
     private(set) var reports: [(target: ReportTarget, reason: ReportReason, note: String?)] = []
+    private(set) var feedback: [(kind: FeedbackKind, message: String, appVersion: String?)] = []
     private(set) var profile: Profile?
 
     /// Thrown by the next call instead of running it: offline, a server error, a lost race.
@@ -853,6 +854,13 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
             guard let message, message.sender.id != me.id, isMember(of: message.gameID) else { throw DomainError.invalidInput }
         }
         reports.append((target, reason, note))
+    }
+
+    func sendFeedback(_ kind: FeedbackKind, message: String, appVersion: String?, device: String?) async throws {
+        try await beginWrite()
+        let message = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...1000).contains(message.count) else { throw DomainError.invalidInput }
+        feedback.append((kind, message, appVersion))
     }
 
     func block(userID: UUID) async throws {

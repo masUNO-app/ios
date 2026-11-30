@@ -1330,6 +1330,19 @@ final class GameStore {
         guard context == sessionID else { throw CancellationError() }
     }
 
+    /// Settings › Send feedback, with this build and device attached so a bug can be traced.
+    func sendFeedback(_ kind: FeedbackKind, message: String) async throws {
+        try requireAccount()
+        let context = sessionID
+        do {
+            try await safety.sendFeedback(kind, message: message, appVersion: FeedbackKind.appVersion, device: FeedbackKind.device)
+        } catch {
+            guard context == sessionID, !OperationCancellation.isCancellation(error) else { throw CancellationError() }
+            throw noteThrown(error)
+        }
+        guard context == sessionID else { throw CancellationError() }
+    }
+
     /// Serialize opposing safety writes for each person, including their optimistic rollbacks.
     func block(_ person: PersonSummary) async { await changeBlock(person, blocked: true) }
 

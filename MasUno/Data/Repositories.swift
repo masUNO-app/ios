@@ -152,6 +152,8 @@ protocol SafetyRepository: AnyObject {
     func unblock(userID: UUID) async throws
     /// Settings › Blocked people, newest first.
     func fetchBlockedPeople() async throws -> [PersonSummary]
+    /// Settings › Send feedback (`send_feedback`): for the masUNO team only, with the build and device.
+    func sendFeedback(_ kind: FeedbackKind, message: String, appVersion: String?, device: String?) async throws
 }
 
 /// Read-only reference data. Both work signed out: the version gate runs before sign-in.

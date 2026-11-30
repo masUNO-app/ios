@@ -21,6 +21,16 @@
         }
       }
     },
+    "I have an idea" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tengo una idea"
+          }
+        }
+      }
+    },
     "Need a fifth for Valorant" : {
       "localizations" : {
         "es" : {
@@ -57,6 +67,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uno más y somos cinco"
+          }
+        }
+      }
+    },
+    "Report a bug or share an idea" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reporta un error o comparte una idea"
+          }
+        }
+      }
+    },
+    "Send feedback" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar comentarios"
+          }
+        }
+      }
+    },
+    "Something's not working" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algo no funciona"
+          }
+        }
+      }
+    },
+    "Tell us anything" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuéntanos lo que quieras"
+          }
+        }
+      }
+    },
+    "Thanks for the feedback" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gracias por tus comentarios"
+          }
+        }
+      }
+    },
+    "The masUNO team reads every message. It helps us make the app better." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El equipo de masUNO lee cada mensaje. Nos ayuda a mejorar la app."
+          }
+        }
+      }
+    },
+    "We'll include your app version and iPhone model." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluiremos la versión de la app y el modelo de tu iPhone."
+          }
+        }
+      }
+    },
+    "What happened, and what did you expect?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué pasó y qué esperabas?"
+          }
+        }
+      }
+    },
+    "What would make masUNO better for you?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué haría masUNO mejor para ti?"
           }
         }
       }

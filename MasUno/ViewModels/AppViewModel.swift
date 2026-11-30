@@ -512,7 +512,7 @@ final class AppViewModel {
             mock.cancelAsHost(id: IDs.going)
             await store.refreshMyGames()
             path = [.me()]
-        case "sign-out", "delete-account": path = [.me(), .settings]
+        case "sign-out", "delete-account", "feedback": path = [.me(), .settings]
         case "cancel-game": presentGameForm(editing: IDs.hosting)
         case "play-again": presentPlayAgain(IDs.ended)
         case "spot-alert":

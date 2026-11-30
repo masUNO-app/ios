@@ -244,6 +244,14 @@ struct MockSafetyTests {
         try await backend.report(.game(MockFixtures.GameID.open), reason: .spam, note: nil)
         #expect(backend.reports.count == 1)
     }
+
+    @Test func feedbackIsRecordedTrimmed() async throws {
+        try await backend.sendFeedback(.idea, message: "  Filter by time  ", appVersion: "1.0 (1)", device: nil)
+        #expect(backend.feedback.map(\.message) == ["Filter by time"])
+        await #expect(throws: DomainError.invalidInput) {
+            try await backend.sendFeedback(.bug, message: "   ", appVersion: nil, device: nil)
+        }
+    }
 }
 
 @MainActor

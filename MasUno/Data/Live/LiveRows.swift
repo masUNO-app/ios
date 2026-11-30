@@ -807,6 +807,29 @@ nonisolated struct UserIDParams: Encodable, Sendable {
     enum CodingKeys: String, CodingKey { case userID = "p_user_id" }
 }
 
+/// The parameters of `send_feedback`.
+nonisolated struct FeedbackParams: Encodable, Sendable {
+    let kind: FeedbackKind
+    let message: String
+    let appVersion: String?
+    let device: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind = "p_kind"
+        case message = "p_message"
+        case appVersion = "p_app_version"
+        case device = "p_device"
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(kind.rawValue, forKey: .kind)
+        try c.encode(message, forKey: .message)
+        try c.encode(appVersion, forKey: .appVersion)
+        try c.encode(device, forKey: .device)
+    }
+}
+
 /// The parameters of `report`: exactly one of the two IDs, the other sent as null. A message goes to
 /// `report_message` instead, with `p_message_id`.
 nonisolated struct ReportParams: Encodable, Sendable {

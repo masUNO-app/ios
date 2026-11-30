@@ -1,7 +1,8 @@
 import Foundation
 import Supabase
 
-/// The live `SafetyRepository` (B7): the `report`, `report_message`, `block`, `unblock` and `my_blocks` RPCs.
+/// The live `SafetyRepository` (B7): the `report`, `report_message`, `block`, `unblock`, `my_blocks`
+/// and `send_feedback` RPCs.
 final class LiveSafetyRepository: SafetyRepository {
     private let client: SupabaseClient
 
@@ -25,6 +26,13 @@ final class LiveSafetyRepository: SafetyRepository {
     func unblock(userID: UUID) async throws {
         try await liveRequest {
             _ = try await client.rpc("unblock", params: UserIDParams(userID: userID)).execute()
+        }
+    }
+
+    func sendFeedback(_ kind: FeedbackKind, message: String, appVersion: String?, device: String?) async throws {
+        try await liveRequest {
+            let params = FeedbackParams(kind: kind, message: message, appVersion: appVersion, device: device)
+            _ = try await client.rpc("send_feedback", params: params).execute()
         }
     }
 

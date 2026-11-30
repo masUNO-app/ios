@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var confirmsSignOut = false
     @State private var confirmsDelete = false
     @State private var showsBuildNumber = false
+    @State private var showsFeedback = false
     /// `props_leaderboard_opt_in`; nil until it loads (or if props are off).
     @State private var leaderboardOptIn: Bool?
     @State private var locationStatus = LocationService.authorizationStatus
@@ -113,6 +114,13 @@ struct SettingsView: View {
                         row("Privacy & Terms", subtitle: Text("Opens our website"), systemImage: "hand.raised", color: Theme.you.opacity(0.6), trailing: "arrow.up.forward")
                     }
                     .accessibilityHint("Opens in Safari")
+                    Button {
+                        showsFeedback = true
+                    } label: {
+                        row("Send feedback", subtitle: Text("Report a bug or share an idea"), systemImage: "bubble.left", color: Color(.sportSoccer).opacity(0.35))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("send-feedback")
                     if let mail = appViewModel.config.supportMailURL {
                         Link(destination: mail) {
                             row("Contact us", subtitle: Text(verbatim: appViewModel.config.supportEmail), systemImage: "envelope", color: Color(.person1).opacity(0.5), trailing: "arrow.up.forward")
@@ -156,6 +164,7 @@ struct SettingsView: View {
             switch UserDefaults.standard.string(forKey: "screen") {
             case "sign-out": confirmsSignOut = true
             case "delete-account": confirmsDelete = true
+            case "feedback": showsFeedback = true
             default: break
             }
             #endif
@@ -170,6 +179,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .sheet(isPresented: $showsFeedback) { FeedbackSheet() }
         .dialog(isPresented: $confirmsSignOut) {
             DialogCard(
                 systemImage: "rectangle.portrait.and.arrow.right", tone: .destructive,

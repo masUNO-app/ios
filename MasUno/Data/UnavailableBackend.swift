@@ -60,6 +60,7 @@ final class UnavailableBackend: AuthService, GameRepository, ProfileRepository, 
     func block(userID: UUID) async throws { throw DomainError.offline }
     func unblock(userID: UUID) async throws { throw DomainError.offline }
     func fetchBlockedPeople() async throws -> [PersonSummary] { throw DomainError.offline }
+    func sendFeedback(_ kind: FeedbackKind, message: String, appVersion: String?, device: String?) async throws { throw DomainError.offline }
 
     func fetchMessages(gameID: UUID, before: Date?, limit: Int) async throws -> [ChatMessage] { throw DomainError.offline }
     func fetchMessages(gameID: UUID, since: Date) async throws -> [ChatMessage] { throw DomainError.offline }
