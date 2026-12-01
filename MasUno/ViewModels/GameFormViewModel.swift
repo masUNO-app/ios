@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Observation
 
@@ -16,8 +17,11 @@ final class GameFormViewModel {
     var time: Date
     /// Minutes, one of `GameDraft.durations`.
     var duration: Int
-    /// Nil until the host picks one; there's no default place.
+    /// Nil until the host picks one; there's no default place. A virtual plan keeps the last one
+    /// picked, for switching back to In person.
     var place: Place?
+    /// Played online (esports): no place to pick, pinned at the campus (`supportsVirtual`).
+    var isVirtual: Bool
     var meetUpSpot: String { didSet { if meetUpSpot.count > GameDraft.meetPointLimit { meetUpSpot = String(meetUpSpot.prefix(GameDraft.meetPointLimit)) } } }
     var players: Int
     /// Bump the game back to the top when a spot opens (SPEC §7.6.11).
@@ -56,7 +60,8 @@ final class GameFormViewModel {
         time = source?.startsAt ?? defaultStart
         // A round night's length isn't one of the durations; keep a real one for switching rounds off.
         duration = source.flatMap { $0.rotation == nil ? $0.durationMinutes : nil } ?? 60
-        place = source?.place
+        place = source?.place.isVirtual == true ? nil : source?.place
+        isVirtual = source?.place.isVirtual ?? false
         meetUpSpot = source?.meetPoint ?? ""
         players = source?.capacity ?? 6
         notes = source?.notes ?? ""
@@ -96,6 +101,12 @@ final class GameFormViewModel {
 
     /// Rounds only for a kind that has them; switching away keeps the setting for switching back.
     var usesRotation: Bool { supportsRotation && rotates }
+
+    /// In person or Virtual is a choice for this kind (esports today).
+    var supportsVirtual: Bool { kind.supportsVirtual }
+
+    /// Virtual only for a kind that can be; switching away keeps the choice for switching back.
+    var usesVirtual: Bool { supportsVirtual && isVirtual }
 
     /// The game's length: the picked duration, or every round and break.
     var effectiveDuration: Int {
@@ -212,7 +223,7 @@ final class GameFormViewModel {
     }
 
     var meetUpError: String? {
-        showsErrors && !TextFilter.isFriendly(meetUpSpot) ? TextFilter.message : nil
+        showsErrors && !usesVirtual && !TextFilter.isFriendly(meetUpSpot) ? TextFilter.message : nil
     }
 
     var notesError: String? {
@@ -231,7 +242,7 @@ final class GameFormViewModel {
     }
 
     var placeError: String? {
-        showsErrors && place == nil ? String.app("Pick where it's happening.") : nil
+        showsErrors && !usesVirtual && place == nil ? String.app("Pick where it's happening.") : nil
     }
 
     func error(for field: Field) -> String? {
@@ -259,8 +270,9 @@ final class GameFormViewModel {
     }
 
     private var isValid: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty && place != nil && (start > .now || editing?.startsAt == start)
-            && [name, meetUpSpot, notes].allSatisfy(TextFilter.isFriendly)
+        !name.trimmingCharacters(in: .whitespaces).isEmpty && (usesVirtual || place != nil)
+            && (start > .now || editing?.startsAt == start)
+            && [name, usesVirtual ? "" : meetUpSpot, notes].allSatisfy(TextFilter.isFriendly)
             && (!usesRotation || players >= rotation.minimumPlayers)
     }
 
@@ -271,8 +283,10 @@ final class GameFormViewModel {
         guard !isSaving else { return false }
         showsErrors = true
         formError = nil
-        guard isValid, let place else { return false }
-        let meetPoint = meetUpSpot.trimmingCharacters(in: .whitespaces)
+        // Online: the server pins it at the campus, whatever's sent; the campus center is a real one.
+        let campusCenter = store.campus?.center ?? CLLocationCoordinate2D(latitude: 0, longitude: 0)
+        guard isValid, let place = usesVirtual ? Place.virtual(at: campusCenter) : place else { return false }
+        let meetPoint = usesVirtual ? "" : meetUpSpot.trimmingCharacters(in: .whitespaces)
         let notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let draft = GameDraft(
             activity: sport,

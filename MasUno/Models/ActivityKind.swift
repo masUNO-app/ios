@@ -22,6 +22,8 @@ nonisolated struct ActivityKind: Identifiable, Hashable, Sendable, Codable {
     var supportsRotation: Bool
     var sortOrder: Int
     var active = true
+    /// Plans in this kind can be played online (esports today): pinned at the campus as Virtual.
+    var supportsVirtual = false
 
     var id: String { slug }
 
@@ -46,7 +48,7 @@ nonisolated struct ActivityKind: Identifiable, Hashable, Sendable, Codable {
         titlePlaceholderEN: "e.g. Valorant night at the game room",
         titlePlaceholderES: "p. ej., Noche de Valorant en la sala de videojuegos",
         gearEN: "I have a spare headset", gearES: "Tengo audífonos extra",
-        defaultArt: CourtKind.screen.rawValue, supportsRotation: true, sortOrder: 2
+        defaultArt: CourtKind.screen.rawValue, supportsRotation: true, sortOrder: 2, supportsVirtual: true
     )
 
     /// The same rows `20261126000000_activity_catalog` seeds.

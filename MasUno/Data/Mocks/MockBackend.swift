@@ -622,9 +622,19 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         return on
     }
 
+    /// Like the server: a virtual plan is "Virtual" at the campus center, with no meet-up spot.
+    private func stored(_ draft: GameDraft) -> GameDraft {
+        guard draft.place.isVirtual else { return draft }
+        var draft = draft
+        draft.place = .virtual(at: signInCampus.center)
+        draft.meetPoint = nil
+        return draft
+    }
+
     func createGame(_ draft: GameDraft) async throws -> Game {
         try await beginWrite()
         try validate(draft, checksTime: true)
+        let draft = stored(draft)
         let hosted = games.filter { $0.myRole == .host && !$0.isCancelled && !$0.hasEnded(now: now) }
         guard hosted.count < GameDraft.maxUpcomingHosted else { throw DomainError.limitReached }
 
@@ -655,6 +665,7 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         guard draft.capacity >= old.goingCount else { throw DomainError.capacityBelowGoing }
         // Only a new start time is checked: a game in progress can still fix its meet-up spot.
         try validate(draft, checksTime: draft.startsAt != old.startsAt)
+        let draft = stored(draft)
 
         var new = old
         new.activity = draft.activity
@@ -1144,6 +1155,10 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
               (draft.meetPoint?.count ?? 0) <= GameDraft.meetPointLimit,
               draft.activity.postable
         else { throw DomainError.invalidInput }
+        // Online only in a kind that can be (esports).
+        if draft.place.isVirtual, !ActivityKind.builtIn.contains(where: { $0.slug == draft.activity.kind && $0.supportsVirtual }) {
+            throw DomainError.invalidInput
+        }
         guard [title, draft.notes ?? "", draft.meetPoint ?? ""].allSatisfy(TextFilter.isFriendly) else {
             throw DomainError.invalidText
         }

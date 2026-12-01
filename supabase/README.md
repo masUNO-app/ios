@@ -36,6 +36,7 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261130000000_gta6` | GTA 6 joins the esports titles (1.0) |
 | `20261130000100_feedback` | In-app feedback (1.0): `public.feedback` (team-only), `send_feedback(p_kind, p_message, p_app_version, p_device)` with 5 an hour, and an alert with the message to the report webhook. Applied by hand to dev on Nov 30 |
 | `20261130000200_more_esports` | Eleven more esports titles (1.0): Minecraft, Fortnite, Deadlock, Rocket League, Tekken, Street Fighter, Roblox, Mario Kart, Super Smash Bros., Overwatch, Marvel Rivals. Applied by hand to dev on Nov 30 |
+| `20261130000300_virtual_plans` | Virtual plans (1.0): `activity_kinds.supports_virtual` (esports), `games.is_virtual` and `is_virtual` on `game_cards`, `p_is_virtual` on `create_game` / `update_game` (old signatures replaced, defaulted; null on an edit keeps it). A virtual plan is "Virtual", "Online" at the host's campus center, with no meet-up spot |
 
 ## Local setup
 

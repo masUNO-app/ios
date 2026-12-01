@@ -81,7 +81,9 @@ final class EventDetailViewModel {
     /// With an unused invite code of yours, it adds "Use my invite code ABCD-EFGH to skip the waitlist."
     /// so a friend still waiting can get in.
     static func inviteMessage(for event: Game, invites: [Invite] = []) -> String {
-        let message = String.app("Join me for \(event.title) — \(EventFormat.dayAndTime(event.startsAt)) at \(event.place.name). \(event.roomLine) on masUNO:")
+        let message = event.place.isVirtual
+            ? String.app("Join me for \(event.title) — \(EventFormat.dayAndTime(event.startsAt)), online. \(event.roomLine) on masUNO:")
+            : String.app("Join me for \(event.title) — \(EventFormat.dayAndTime(event.startsAt)) at \(event.place.name). \(event.roomLine) on masUNO:")
         guard let code = invites.first(where: { !$0.isUsed }) else { return message }
         return message + " " + String.app("Use my invite code \(code.displayCode) to skip the waitlist.")
     }

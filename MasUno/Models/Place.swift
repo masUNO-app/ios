@@ -8,6 +8,8 @@ nonisolated struct Place: Hashable, Sendable {
     var address: String
     var latitude: Double
     var longitude: Double
+    /// Played online: pinned at the campus center, with no address to go to (`games.is_virtual`).
+    var isVirtual = false
 
     var coordinate: CLLocationCoordinate2D { .init(latitude: latitude, longitude: longitude) }
 }
@@ -27,4 +29,14 @@ nonisolated extension Place {
         }
         return rest.isEmpty ? full : String(rest)
     }
+}
+
+extension Place {
+    /// A virtual plan's place, as the server stores it: "Virtual", "Online", at the campus center.
+    static func virtual(at center: CLLocationCoordinate2D) -> Place {
+        Place(name: "Virtual", address: "Online", latitude: center.latitude, longitude: center.longitude, isVirtual: true)
+    }
+
+    /// "Virtual" in the app's language for a plan played online, else the place's name.
+    var displayName: String { isVirtual ? String.app("Virtual") : name }
 }

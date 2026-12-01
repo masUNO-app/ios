@@ -421,10 +421,16 @@ struct GroupChatView: View {
                 Image(systemName: "calendar").accessibilityHidden(true)
             }
             Label {
-                Text(verbatim: event.place.name)
+                Text(verbatim: event.place.displayName)
             } icon: {
-                PlaceIcon(size: 16)
+                if event.place.isVirtual {
+                    Image(systemName: "globe").accessibilityHidden(true)
+                } else {
+                    PlaceIcon(size: 16)
+                }
             }
+            // Online, there's no spot to meet at.
+            if !event.place.isVirtual {
             HStack(alignment: .center) {
                 Label {
                     Text(event.meetPoint ?? String.app("No meet-up spot yet"))
@@ -439,6 +445,7 @@ struct GroupChatView: View {
                         .accessibilityLabel(Text("Edit meet-up spot"))
                         .accessibilityInputLabels([Text("Edit")])
                 }
+            }
             }
         }
         .font(.rounded(.footnote))

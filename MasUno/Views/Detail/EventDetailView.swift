@@ -259,6 +259,18 @@ struct EventDetailView: View {
             // The time and how soon it starts in one stop (A11Y-13).
             .accessibilityElement(children: .combine)
 
+            if event.place.isVirtual {
+                // Played online: nowhere to go, so no Maps and no meet-up spot.
+                detailRow("globe") {
+                    Text("Virtual")
+                        .font(.rounded(.subheadline, .bold))
+                        .foregroundStyle(Theme.ink)
+                    Text("Played online")
+                        .font(.rounded(.footnote))
+                        .foregroundStyle(Theme.mutedLarge)
+                }
+                .accessibilityElement(children: .combine)
+            } else {
             // The address doubles as a way into Maps once the card's button is Add to calendar.
             Button {
                 viewModel.openInMaps(event)
@@ -280,8 +292,9 @@ struct EventDetailView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens directions in Maps")
+            }
 
-            if event.meetPoint == nil, state == .hosting {
+            if event.meetPoint == nil, state == .hosting, !event.place.isVirtual {
                 Button {
                     appViewModel.presentGameForm(editing: event.id)
                 } label: {
@@ -298,7 +311,7 @@ struct EventDetailView: View {
             if state == .going || state == .hosting {
                 Button("Add to calendar", systemImage: "calendar.badge.plus") { viewModel.addsToCalendar = true }
                     .pill(.secondary, size: .regular)
-            } else {
+            } else if !event.place.isVirtual {
                 Button("Open in Maps", systemImage: "arrow.up.forward.square") { viewModel.openInMaps(event) }
                     .pill(.secondary, size: .regular)
             }
@@ -346,18 +359,24 @@ struct EventDetailView: View {
                 Button("Open group chat", systemImage: "bubble.left.and.bubble.right") {
                     appViewModel.path.append(.chat(event.id))
                 }
-                Button("Open in Maps", systemImage: "arrow.up.forward.square") { viewModel.openInMaps(event) }
+                if !event.place.isVirtual {
+                    Button("Open in Maps", systemImage: "arrow.up.forward.square") { viewModel.openInMaps(event) }
+                }
                 Button("Cancel plan", systemImage: "xmark.circle", role: .destructive) {
                     viewModel.cancelling = event
                 }
             case .going:
-                Button("Open in Maps", systemImage: "arrow.up.forward.square") { viewModel.openInMaps(event) }
+                if !event.place.isVirtual {
+                    Button("Open in Maps", systemImage: "arrow.up.forward.square") { viewModel.openInMaps(event) }
+                }
                 reportGameButton(event)
                 Button("Leave plan", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                     viewModel.leaving = event
                 }
             default:
-                Button("Open in Maps", systemImage: "arrow.up.forward.square") { viewModel.openInMaps(event) }
+                if !event.place.isVirtual {
+                    Button("Open in Maps", systemImage: "arrow.up.forward.square") { viewModel.openInMaps(event) }
+                }
                 reportGameButton(event)
             }
         }

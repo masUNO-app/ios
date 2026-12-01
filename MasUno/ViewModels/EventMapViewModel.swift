@@ -191,10 +191,15 @@ final class EventMapViewModel {
         return resultsTitle(for: results) + ", " + String.app("\(results.count) plans")
     }
 
-    /// "Today, 7:35 PM · 0.4 km · room for 4". The distance is left out when there's nowhere to measure from.
+    /// "Today, 7:35 PM · 0.4 km · room for 4". The distance is left out when there's nowhere to measure
+    /// from; a virtual plan says "Virtual" instead, since its pin is only the campus.
     func resultLine(for game: Game) -> String {
         var parts = [EventFormat.shortDayAndTime(game.startsAt)]
-        if let origin = userCoordinate { parts.append(EventFormat.distance(from: origin, to: game.coordinate)) }
+        if game.place.isVirtual {
+            parts.append(game.place.displayName)
+        } else if let origin = userCoordinate {
+            parts.append(EventFormat.distance(from: origin, to: game.coordinate))
+        }
         parts.append(String.app("room for \(game.spotsLeft)"))
         return parts.joined(separator: " · ")
     }

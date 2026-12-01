@@ -52,6 +52,13 @@ struct GameFormSheet: View {
                 : "Chill, all levels welcome. Coming alone is fine."
             viewModel.place = MockFixtures.Places.basketballCourts
         }
+        // `-screen add-virtual`: a Valorant plan played online.
+        if UserDefaults.standard.string(forKey: "screen") == "add-virtual",
+           let valorant = Activity.esports.first(where: { $0.slug == "valorant" }) {
+            viewModel.sport = valorant
+            viewModel.name = "Ranked from home"
+            viewModel.isVirtual = true
+        }
         // `-screen picker`: straight into "Where's it happening?" (`picker-map`: without the search).
         _picksLocation = State(initialValue: ["picker", "picker-map"].contains(UserDefaults.standard.string(forKey: "screen")))
         #endif
@@ -87,25 +94,12 @@ struct GameFormSheet: View {
                 SheetHeader(title: Text(viewModel.title), subtitle: Text(viewModel.subtitle)) { dismiss() }
                     .padding(.bottom, 2)
 
-                if store.activityKinds.count > 1 {
-                    kindPicker
-                } else {
-                    Menu {
-                        Picker("Sport", selection: $viewModel.sport) {
-                            ForEach(store.postableActivities) { sport in
-                                Text("\(sport.emoji) \(sport.name)")
-                                    .accessibilityLabel(Text(sport.name))
-                                    .tag(sport)
-                            }
-                        }
-                    } label: {
-                        FieldBox("Sport", showsChevron: true) {
-                            // The name alone: the emoji would be read too (A11Y-11).
-                            Text("\(viewModel.sport.emoji)  \(viewModel.sport.name)")
-                                .accessibilityLabel(Text(viewModel.sport.name))
-                        }
-                    }
-                }
+                // Type to find any sport or game; picking one sets the kind (Sports, Esports).
+                ActivityField(
+                    selection: $viewModel.sport.animation(.snappy),
+                    activities: store.postableActivities,
+                    groups: store.grouped(store.postableActivities)
+                )
 
                 FieldBox(
                     "What's the plan?", text: $viewModel.name,
@@ -121,15 +115,28 @@ struct GameFormSheet: View {
 
                 schedule
 
-                locationCard
+                if viewModel.supportsVirtual {
+                    Picker("Where", selection: $viewModel.isVirtual.animation(.snappy)) {
+                        Text("In person").tag(false)
+                        Text("Virtual").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("virtual-picker")
+                }
 
-                FieldBox(
-                    "Meet-up spot (optional)", text: $viewModel.meetUpSpot, prompt: Text("e.g. By the big tree outside the library"),
-                    error: viewModel.meetUpError, isFocused: focus == .meetUp
-                ) { field in
-                    field
-                        .focused($focus, equals: .meetUp)
-                        .accessibilityFocused($errorFocus, equals: .meetUp)
+                if viewModel.usesVirtual {
+                    virtualCard
+                } else {
+                    locationCard
+
+                    FieldBox(
+                        "Meet-up spot (optional)", text: $viewModel.meetUpSpot, prompt: Text("e.g. By the big tree outside the library"),
+                        error: viewModel.meetUpError, isFocused: focus == .meetUp
+                    ) { field in
+                        field
+                            .focused($focus, equals: .meetUp)
+                            .accessibilityFocused($errorFocus, equals: .meetUp)
+                    }
                 }
 
                 playersCard
@@ -382,38 +389,35 @@ struct GameFormSheet: View {
         }
     }
 
-    /// Sports | Esports | …, then that kind's activities as chips. Only once the catalog has more
-    /// than one kind.
-    private var kindPicker: some View {
-        let kind = Binding(
-            get: { viewModel.sport.kind },
-            set: { kind in withAnimation(.snappy) { viewModel.setKind(kind, from: store.postableActivities) } }
-        )
-        let choices = store.postableActivities.filter { $0.kind == viewModel.sport.kind }
-
-        return VStack(alignment: .leading, spacing: 12) {
-            Picker("Type", selection: kind) {
-                ForEach(store.activityKinds) { Text(verbatim: $0.name).tag($0.slug) }
-            }
-            .pickerStyle(.segmented)
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text(verbatim: viewModel.kind.itemName)
+    /// Virtual: played online, so there's no place to pick. It still gets a pin, at the campus.
+    private var virtualCard: some View {
+        HStack(spacing: 12) {
+            IconTile(systemImage: "globe", color: viewModel.sport.color.opacity(0.5))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Location")
                     .font(.rounded(.caption))
                     .foregroundStyle(Theme.muted)
-                FlowLayout(spacing: 8) {
-                    ForEach(choices) { activity in
-                        SportToggle(sport: activity, isOn: viewModel.sport == activity) {
-                            withAnimation(.snappy) { viewModel.sport = activity }
-                        }
-                    }
-                }
+                Text("Virtual")
+                    .font(.rounded(.body, .bold))
+                    .foregroundStyle(Theme.ink)
+                Text(virtualPinLine)
+                    .font(.rounded(.caption))
+                    .foregroundStyle(Theme.muted)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .cardSurface(radius: Theme.Radius.field)
         }
+        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(minHeight: 68)
+        .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.field))
+        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.field).strokeBorder(Theme.hairline, lineWidth: 1) }
+    }
+
+    /// "Played online. Shows on the map at Tec."
+    private var virtualPinLine: String {
+        guard let campus = store.campus?.shortName else { return String.app("Played online. Shows on the map at your campus.") }
+        return String.app("Played online. Shows on the map at \(campus).")
     }
 
     /// Rotate groups: rounds, their length, the break and the group size, with the night's

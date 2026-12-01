@@ -31,6 +31,26 @@
         }
       }
     },
+    "In person" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En persona"
+          }
+        }
+      }
+    },
+    "Join me for %@ — %@, online. %@ on masUNO:" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ven a jugar %@ — %@, en línea. %@ en masUNO:"
+          }
+        }
+      }
+    },
     "Need a fifth for Overwatch" : {
       "localizations" : {
         "es" : {
@@ -131,6 +151,16 @@
         }
       }
     },
+    "No sport or game called that yet" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no hay un deporte o juego con ese nombre"
+          }
+        }
+      }
+    },
     "One more for a 5-stack" : {
       "localizations" : {
         "es" : {
@@ -161,12 +191,52 @@
         }
       }
     },
+    "Played online" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se juega en línea"
+          }
+        }
+      }
+    },
+    "Played online. Shows on the map at %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se juega en línea. Aparece en el mapa en %@."
+          }
+        }
+      }
+    },
+    "Played online. Shows on the map at your campus." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se juega en línea. Aparece en el mapa en tu campus."
+          }
+        }
+      }
+    },
     "Report a bug or share an idea" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reporta un error o comparte una idea"
+          }
+        }
+      }
+    },
+    "Search sports and games" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busca deportes y juegos"
           }
         }
       }
@@ -217,6 +287,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El equipo de masUNO lee cada mensaje. Nos ayuda a mejorar la app."
+          }
+        }
+      }
+    },
+    "Type to search sports and games" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe para buscar deportes y juegos"
+          }
+        }
+      }
+    },
+    "Virtual" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virtual"
           }
         }
       }

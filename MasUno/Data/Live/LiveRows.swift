@@ -133,6 +133,8 @@ nonisolated struct ActivityKindRow: Decodable, Sendable {
     let supportsRotation: Bool
     let sortOrder: Int
     let active: Bool
+    /// Missing on a server from before virtual plans.
+    let supportsVirtual: Bool
 
     enum CodingKeys: String, CodingKey {
         case slug, active
@@ -147,6 +149,25 @@ nonisolated struct ActivityKindRow: Decodable, Sendable {
         case defaultArt = "default_art"
         case supportsRotation = "supports_rotation"
         case sortOrder = "sort_order"
+        case supportsVirtual = "supports_virtual"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        slug = try c.decode(String.self, forKey: .slug)
+        labelEN = try c.decode(String.self, forKey: .labelEN)
+        labelES = try c.decode(String.self, forKey: .labelES)
+        itemLabelEN = try c.decode(String.self, forKey: .itemLabelEN)
+        itemLabelES = try c.decode(String.self, forKey: .itemLabelES)
+        titlePlaceholderEN = try c.decode(String.self, forKey: .titlePlaceholderEN)
+        titlePlaceholderES = try c.decode(String.self, forKey: .titlePlaceholderES)
+        gearEN = try c.decodeIfPresent(String.self, forKey: .gearEN)
+        gearES = try c.decodeIfPresent(String.self, forKey: .gearES)
+        defaultArt = try c.decode(String.self, forKey: .defaultArt)
+        supportsRotation = try c.decode(Bool.self, forKey: .supportsRotation)
+        sortOrder = try c.decode(Int.self, forKey: .sortOrder)
+        active = try c.decode(Bool.self, forKey: .active)
+        supportsVirtual = try c.decodeIfPresent(Bool.self, forKey: .supportsVirtual) ?? false
     }
 
     var kind: ActivityKind {
@@ -154,7 +175,7 @@ nonisolated struct ActivityKindRow: Decodable, Sendable {
             slug: slug, labelEN: labelEN, labelES: labelES, itemLabelEN: itemLabelEN, itemLabelES: itemLabelES,
             titlePlaceholderEN: titlePlaceholderEN, titlePlaceholderES: titlePlaceholderES, gearEN: gearEN,
             gearES: gearES, defaultArt: defaultArt, supportsRotation: supportsRotation, sortOrder: sortOrder,
-            active: active
+            active: active, supportsVirtual: supportsVirtual
         )
     }
 }
@@ -323,6 +344,8 @@ nonisolated struct GameCardRow: Decodable, Sendable {
     let chatMuted: Bool
     /// Missing on a server from before round nights, and null for a plain game.
     let rotation: Rotation?
+    /// Missing on a server from before virtual plans.
+    let isVirtual: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, title, capacity, notes, lat, lng
@@ -353,11 +376,13 @@ nonisolated struct GameCardRow: Decodable, Sendable {
         case rotationRoundMinutes = "rotation_round_minutes"
         case rotationBreakMinutes = "rotation_break_minutes"
         case rotationGroupSize = "rotation_group_size"
+        case isVirtual = "is_virtual"
     }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
+        isVirtual = try c.decodeIfPresent(Bool.self, forKey: .isVirtual) ?? false
         hostID = try c.decode(UUID.self, forKey: .hostID)
         hostFirstName = try c.decode(String.self, forKey: .hostFirstName)
         hostLastInitial = try c.decodeIfPresent(String.self, forKey: .hostLastInitial) ?? ""
@@ -402,7 +427,8 @@ nonisolated struct GameCardRow: Decodable, Sendable {
             host: PersonSummary(id: hostID, firstName: hostFirstName, lastInitial: hostLastInitial, gradYear: hostGradYear),
             activity: activity(activitySlug), title: title, startsAt: startsAt,
             durationMinutes: durationMinutes, endsAt: endsAt, capacity: capacity, goingCount: goingCount,
-            notes: notes, place: Place(name: placeName, address: placeAddress, latitude: lat, longitude: lng),
+            notes: notes,
+            place: Place(name: placeName, address: placeAddress, latitude: lat, longitude: lng, isVirtual: isVirtual),
             meetPoint: meetPoint, materialChangeAt: materialChangeAt, cancelledAt: cancelledAt,
             autoRepost: autoRepost, repostedAt: repostedAt, createdAt: createdAt,
             myRole: myRole.flatMap(GameRole.init(rawValue:)), myJoinedAt: myJoinedAt,
@@ -727,6 +753,7 @@ nonisolated struct GameDraftParams: Encodable, Sendable {
         case rotationRoundMinutes = "p_rotation_round_minutes"
         case rotationBreakMinutes = "p_rotation_break_minutes"
         case rotationGroupSize = "p_rotation_group_size"
+        case isVirtual = "p_is_virtual"
     }
 
     init(id: UUID? = nil, _ draft: GameDraft) {
@@ -755,6 +782,11 @@ nonisolated struct GameDraftParams: Encodable, Sendable {
             try c.encode(rotation.roundMinutes, forKey: .rotationRoundMinutes)
             try c.encode(rotation.breakMinutes, forKey: .rotationBreakMinutes)
             try c.encode(rotation.groupSize, forKey: .rotationGroupSize)
+        }
+        // A new plan sends it only when it's virtual, as above. An edit always does: left out, the
+        // server keeps what the plan was, so moving one back to a place has to say false.
+        if draft.place.isVirtual || id != nil {
+            try c.encode(draft.place.isVirtual, forKey: .isVirtual)
         }
     }
 }

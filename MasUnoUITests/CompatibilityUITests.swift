@@ -69,6 +69,14 @@ final class CompatibilityUITests: XCTestCase {
         let name = app.descendants(matching: .any)["game-name-field"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Create plan"].exists)
+
+        // Activity is typed: "voll" and Return picks Volleyball. A sport, so Virtual isn't offered.
+        let activity = app.descendants(matching: .any)["activity-field"]
+        XCTAssertTrue(activity.waitForExistence(timeout: 5))
+        activity.tap()
+        activity.typeText("voll\n")
+        XCTAssertEqual(activity.value as? String, "Volleyball")
+        XCTAssertFalse(app.segmentedControls.buttons["Virtual"].exists)
         app.buttons["Close"].tap()
         XCTAssertTrue(name.waitForNonExistence(timeout: 5))
 
