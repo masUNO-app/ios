@@ -1322,6 +1322,28 @@ struct LiveGameContractTests {
         #expect(date == before)
     }
 
+    /// A time read from the server goes back unchanged, or editing a plan moves its start by a
+    /// millisecond and tells everyone going it changed. These all came back 1 ms early before.
+    @Test(arguments: ["02:32:14.652", "02:36:34.196", "02:36:34.800", "02:36:35.657", "02:36:36.114",
+                      "02:36:36.571", "02:29:52.891", "23:59:59.999", "00:00:00.000", "12:00:00.001"])
+    func serverTimeRoundTrips(time: String) throws {
+        let sent = "2026-12-02T\(time)Z"
+        let date = try #require(ServerTime.date(from: "2026-12-02T\(time)+00:00"))
+        #expect(ServerTime.string(from: date) == sent)
+        #expect(ServerTime.string(from: try #require(ServerTime.date(from: sent))) == sent)
+    }
+
+    /// Every millisecond of a second survives the trip, and sub-millisecond times still truncate,
+    /// so a filter's lower bound never moves past the row it came from.
+    @Test func everyMillisecondRoundTrips() throws {
+        for ms in 0..<1000 {
+            let sent = String(format: "2026-12-02T02:36:34.%03dZ", ms)
+            #expect(ServerTime.string(from: try #require(ServerTime.date(from: sent))) == sent)
+        }
+        let micro = try #require(ServerTime.date(from: "2026-11-10T23:30:00.123999+00:00"))
+        #expect(ServerTime.string(from: micro) == "2026-11-10T23:30:00.123Z")
+    }
+
     @Test(arguments: ["yesterday", "", "2026-11-10", "2026-11-10T23:30:00.+00:00"])
     func oddInputParsesAsBefore(text: String) {
         let before = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text))

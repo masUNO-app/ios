@@ -287,9 +287,17 @@ nonisolated enum ServerTime {
         return (try? first.parse(text)) ?? (try? second.parse(text))
     }
 
-    /// What RPC parameters and filters send: UTC with milliseconds.
+    /// What RPC parameters and filters send: UTC with milliseconds, truncated (a lower bound stays one).
+    /// The formatter truncates the raw `Double`, and a parsed ".652" is stored as .65199999…, so a time
+    /// read from the server and sent back came out a millisecond early: every plan edit then moved the
+    /// start, and the server told everyone going it had changed. Snapping to the microsecond (Postgres'
+    /// precision) first removes that noise; the arithmetic is on whole numbers, exact in a `Double`.
     static func string(from date: Date) -> String {
-        date.formatted(fractional)
+        let micros = (date.timeIntervalSince1970 * 1_000_000).rounded()
+        let millis = (micros / 1000).rounded(.down)
+        let seconds = (millis / 1000).rounded(.down)
+        let base = Date(timeIntervalSince1970: seconds).formatted(Self.whole)
+        return String(base.dropLast()) + String(format: ".%03dZ", Int(millis - seconds * 1000))
     }
 }
 
