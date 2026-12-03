@@ -38,6 +38,9 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261130000200_more_esports` | Eleven more esports titles (1.0): Minecraft, Fortnite, Deadlock, Rocket League, Tekken, Street Fighter, Roblox, Mario Kart, Super Smash Bros., Overwatch, Marvel Rivals. Applied by hand to dev on Nov 30 |
 | `20261130000300_virtual_plans` | Virtual plans (1.0): `activity_kinds.supports_virtual` (esports), `games.is_virtual` and `is_virtual` on `game_cards`, `p_is_virtual` on `create_game` / `update_game` (old signatures replaced, defaulted; null on an edit keeps it). A virtual plan is "Virtual", "Online" at the host's campus center, with no meet-up spot |
 | `20261203000000_illinois_tech` | Illinois Tech as an open campus: email codes, exact domain `hawk.illinoistech.edu` only (`@illinoistech.edu` doesn't count), `America/Chicago`. Applied by hand to dev on Dec 3 |
+| `20261204000000_regions` | Regions (1.0): `universities.region` (Tec `monterrey`, Illinois Tech `chicagoland`, demo `demo`); seeing, joining, chat, saving, reports and props open to the whole region; profiles visible across the region, the house account everywhere; interest tips region-wide for virtual plans only; live updates on `region:<region>:games` as well as `campus:<id>:games` (0.9); `host_school` on `game_cards`, `region` on `university_lookup`. Guest browsing, the leaderboard and win-back stay per campus |
+| `20261204000100_recurring_virtual` | Weekly plans can be online (`is_virtual`, no place) and round nights (`rotation_*`); rows are checked like an app plan when added |
+| `20261204000200_join_info` | Join details (1.0): `private.game_join_info`, `join_info(p_game_id)` for the host and players going, `set_join_info(p_game_id, p_info)` for the host (200 characters, text filter; an edit is a meet-up change) |
 
 ## Local setup
 
