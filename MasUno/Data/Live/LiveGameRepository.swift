@@ -105,6 +105,20 @@ final class LiveGameRepository: GameRepository {
         try await write("update_game", GameDraftParams(id: id, draft))
     }
 
+    /// `join_info`: null unless you host the plan or are going.
+    func joinInfo(gameID: UUID) async throws -> String? {
+        try await liveRequest {
+            try await client.rpc("join_info", params: GameRotationParams(gameID: gameID)).execute().value
+        }
+    }
+
+    /// `set_join_info`: the host's; null or blank clears them.
+    func setJoinInfo(gameID: UUID, _ info: String?) async throws -> String? {
+        try await liveRequest {
+            try await client.rpc("set_join_info", params: SetJoinInfoParams(gameID: gameID, info: info)).execute().value
+        }
+    }
+
     /// `game_rotation`: the rounds, and the groups of each round that's out. The server picks a
     /// round's groups when it comes out and keeps them.
     func fetchRotation(gameID: UUID) async throws -> RotationPlan {
@@ -205,13 +219,14 @@ final class LiveGameRepository: GameRepository {
         }
     }
 
-    /// Yields once per ping on the campus's games channel. The stream ends if the channel can't
-    /// connect, so `GameStore` re-opens it.
-    func changes(campus: UUID) -> AsyncStream<GameChanges> {
+    /// Yields once per ping on the region's games channel (the campus's, before regions). The stream
+    /// ends if the channel can't connect, so `GameStore` re-opens it.
+    func changes(campus: University) -> AsyncStream<GameChanges> {
         let client = client
+        let name = campus.regionName.map { gamesChannelName(region: $0) } ?? gamesChannelName(campus: campus.id)
         return AsyncStream { continuation in
             let listener = Task {
-                let channel = client.channel(gamesChannelName(campus: campus)) { $0.isPrivate = true }
+                let channel = client.channel(name) { $0.isPrivate = true }
                 let pings = channel.broadcastStream(event: "changed")
                 do {
                     try await channel.subscribeWithError()

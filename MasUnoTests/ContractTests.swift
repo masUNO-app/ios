@@ -1190,6 +1190,22 @@ struct LiveContractTests {
         #expect(school.centerLongitude == -100.2895)
     }
 
+    /// Illinois Tech: no SSO, students sign in with email codes, and its region says who shares its map.
+    @Test func anEmailCodeCampusIsListedWithItsRegion() throws {
+        let json = lookup.replacingOccurrences(of: "\"azure\"", with: "null")
+            .replacingOccurrences(of: "\"center_lng\":-100.2895", with: "\"center_lng\":-100.2895,\"region\":\"chicagoland\"")
+        let school = try #require((try decode(json) as UniversityRow).university)
+        #expect(school.ssoProvider == nil)
+        #expect(school.regionName == "chicagoland")
+        // A server from before regions: no region, so the app listens on the campus channel.
+        #expect(try #require((try decode(lookup) as UniversityRow).university).regionName == nil)
+    }
+
+    @Test func gamesChannelsMatchTheServer() {
+        #expect(gamesChannelName(region: "chicagoland") == "region:chicagoland:games")
+        #expect(gamesChannelName(campus: MockFixtures.tec.id) == "campus:00000000-0000-0000-0000-00000000b001:games")
+    }
+
     /// A provider added after this build shipped: nobody could sign in there, so it isn't listed.
     @Test func unknownProviderIsLeftOut() throws {
         let row: UniversityRow = try decode(lookup.replacingOccurrences(of: "\"azure\"", with: "\"okta\""))
@@ -1295,6 +1311,24 @@ struct LiveGameContractTests {
      "sort_at":"2026-11-10T20:00:00+00:00","my_role":"player","my_joined_at":"2026-11-09T07:00:00+00:00",
      "has_blocked_attendee":false}
     """
+
+    @Test func aCardNamesTheHostsSchool() throws {
+        let row: GameCardRow = try decode(card.replacingOccurrences(of: "\"has_blocked_attendee\":false", with: "\"has_blocked_attendee\":false,\"host_school\":\"IIT\""))
+        let game = row.game(activity: catalog.activity(slug:))
+        #expect(game.hostSchool == "IIT")
+        #expect(game.hostLine(viewerCampus: "DePaul") == "IIT · Padel · Hosted by Sofía M.")
+        #expect(game.hostLine(viewerCampus: "IIT") == game.hostLine)
+        // A server from before regions sends no school.
+        #expect((try decode(card) as GameCardRow).hostSchool == nil)
+    }
+
+    @Test func clearingJoinDetailsSendsNull() throws {
+        let id = UUID()
+        let blank = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SetJoinInfoParams(gameID: id, info: "  "))) as? [String: Any]
+        #expect(blank?["p_info"] is NSNull)
+        let set = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SetJoinInfoParams(gameID: id, info: " Code 7XK2 "))) as? [String: Any]
+        #expect(set?["p_info"] as? String == "Code 7XK2")
+    }
 
     @Test func postgresTimestampsParse() throws {
         let date = try #require(ServerTime.date(from: "2026-11-10T23:30:00.123456+00:00"))

@@ -8,7 +8,7 @@ import Observation
 final class GameFormViewModel {
     /// The fields that can have a problem, in the order the form shows them.
     enum Field: Hashable, CaseIterable {
-        case name, time, place, meetUp, rotation, notes
+        case name, time, place, meetUp, joinInfo, rotation, notes
     }
 
     var sport: Activity
@@ -23,6 +23,10 @@ final class GameFormViewModel {
     /// Played online (esports): no place to pick, pinned at the campus (`supportsVirtual`).
     var isVirtual: Bool
     var meetUpSpot: String { didSet { if meetUpSpot.count > GameDraft.meetPointLimit { meetUpSpot = String(meetUpSpot.prefix(GameDraft.meetPointLimit)) } } }
+    /// Online only: the party code, Discord or lobby, which only the people who join see.
+    var joinInfo: String { didSet { if joinInfo.count > GameDraft.joinInfoLimit { joinInfo = String(joinInfo.prefix(GameDraft.joinInfoLimit)) } } }
+    /// What an edit started with, once read (`loadJoinInfo`), so Save only sends a change.
+    private(set) var savedJoinInfo: String?
     var players: Int
     /// Bump the game back to the top when a spot opens (SPEC §7.6.11).
     var autoRepost: Bool
@@ -63,6 +67,7 @@ final class GameFormViewModel {
         place = source?.place.isVirtual == true ? nil : source?.place
         isVirtual = source?.place.isVirtual ?? false
         meetUpSpot = source?.meetPoint ?? ""
+        joinInfo = ""
         players = source?.capacity ?? 6
         notes = source?.notes ?? ""
         autoRepost = source?.autoRepost ?? true
@@ -226,6 +231,13 @@ final class GameFormViewModel {
         showsErrors && !usesVirtual && !TextFilter.isFriendly(meetUpSpot) ? TextFilter.message : nil
     }
 
+    /// The server refuses links here, as everywhere; a Discord invite pasted with https:// is the usual one.
+    var joinInfoError: String? {
+        guard showsErrors, usesVirtual else { return nil }
+        if TextFilter.hasLink(joinInfo) { return TextFilter.linkMessage }
+        return TextFilter.isFriendly(joinInfo) ? nil : TextFilter.message
+    }
+
     var notesError: String? {
         showsErrors && !TextFilter.isFriendly(notes) ? TextFilter.message : nil
     }
@@ -251,6 +263,7 @@ final class GameFormViewModel {
         case .time: timeError
         case .place: placeError
         case .meetUp: meetUpError
+        case .joinInfo: joinInfoError
         case .rotation: rotationError
         case .notes: notesError
         }
@@ -272,7 +285,8 @@ final class GameFormViewModel {
     private var isValid: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty && (usesVirtual || place != nil)
             && (start > .now || editing?.startsAt == start)
-            && [name, usesVirtual ? "" : meetUpSpot, notes].allSatisfy(TextFilter.isFriendly)
+            && [name, usesVirtual ? "" : meetUpSpot, usesVirtual ? joinInfo : "", notes].allSatisfy(TextFilter.isFriendly)
+            && !(usesVirtual && TextFilter.hasLink(joinInfo))
             && (!usesRotation || players >= rotation.minimumPlayers)
     }
 
@@ -288,6 +302,7 @@ final class GameFormViewModel {
         guard isValid, let place = usesVirtual ? Place.virtual(at: campusCenter) : place else { return false }
         let meetPoint = usesVirtual ? "" : meetUpSpot.trimmingCharacters(in: .whitespaces)
         let notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let joinInfo = usesVirtual ? joinInfo.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         let draft = GameDraft(
             activity: sport,
             title: name.trimmingCharacters(in: .whitespaces),
@@ -298,13 +313,18 @@ final class GameFormViewModel {
             place: place,
             meetPoint: meetPoint.isEmpty ? nil : meetPoint,
             autoRepost: autoRepost,
-            rotation: usesRotation ? rotation : nil
+            rotation: usesRotation ? rotation : nil,
+            joinInfo: joinInfo.isEmpty ? nil : joinInfo
         )
         isSaving = true
         defer { isSaving = false }
         do {
             if let editing {
                 try await store.updateGame(id: editing.id, draft)
+                // Only a change, so an edit that doesn't touch them doesn't tell everyone.
+                if usesVirtual, (joinInfo.isEmpty ? nil : joinInfo) != savedJoinInfo {
+                    try await store.setJoinInfo(editing.id, to: joinInfo.isEmpty ? nil : joinInfo)
+                }
             } else {
                 try await store.createGame(draft)
             }
@@ -314,6 +334,15 @@ final class GameFormViewModel {
             formError = (error as? DomainError ?? .offline).message
             return false
         }
+    }
+
+    /// An edit of an online plan starts from its join details. Leaves anything already typed.
+    func loadJoinInfo(from store: GameStore) async {
+        guard let editing, editing.place.isVirtual else { return }
+        await store.loadJoinInfo(editing.id)
+        let saved = store.joinInfoByGame[editing.id]
+        savedJoinInfo = saved
+        if joinInfo.isEmpty { joinInfo = saved ?? "" }
     }
 
     /// Soft cancel (`cancel_game`): everyone going is told; the game leaves the map.

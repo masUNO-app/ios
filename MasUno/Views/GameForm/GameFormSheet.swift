@@ -76,6 +76,7 @@ struct GameFormSheet: View {
         }
         .sheetChrome()
         .cancelGameDialog($cancelling) { dismiss() }
+        .task { await viewModel.loadJoinInfo(from: store) }
         // Kinds' copy and switches (round nights) come from the server's catalog.
         .onChange(of: store.activityCatalog.kinds, initial: true) { _, kinds in viewModel.kinds = kinds }
         #if DEBUG
@@ -126,6 +127,17 @@ struct GameFormSheet: View {
 
                 if viewModel.usesVirtual {
                     virtualCard
+
+                    FieldBox(
+                        "Party code or Discord (optional)", text: $viewModel.joinInfo, prompt: Text("e.g. Party code 7XK2, Discord hana#1"),
+                        error: viewModel.joinInfoError, hint: "Only players who join see this.", isFocused: focus == .joinInfo
+                    ) { field in
+                        field
+                            .focused($focus, equals: .joinInfo)
+                            .accessibilityFocused($errorFocus, equals: .joinInfo)
+                            .autocorrectionDisabled()
+                            .accessibilityIdentifier("join-info-field")
+                    }
                 } else {
                     locationCard
 

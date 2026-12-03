@@ -288,6 +288,7 @@ select private.post_recurring_plans();  -- post now instead of waiting for the n
 - **Skip a week (holiday):** `select private.cancel_recurring_game('<game id>');`. Everyone going is told, and the job posts the following week.
 - **Change the time, spots or text:** update the row. The change applies from the next week posted. To change the week already up, skip it, or update that game directly.
 - **Pause or stop one:** `update private.recurring_plans set active = false where title = '…';`. The week already posted stays, so skip it too if needed.
+- **Online or round-night rows (1.0, `20261204000100_recurring_virtual`):** set `is_virtual = true` and leave the place columns null to post at the campus center as "Online". Set the four `rotation_*` columns for a round night, with `duration_minutes` equal to its rounds plus breaks. A row the app couldn't have made (wrong length, a kind that can't be online) is refused on insert, so a bad row never stops the job.
 - **Later: ping pong and e-sports at the Wellness Center** (Av. Junco de la Vega 2501, Tecnológico, 25.65208, -100.28871). Add these only once an app version people have knows those sports. 0.9 doesn't, and e-sports is 1.0-only (`20261126000200_esports_at_1_0`).
 
 ## Moderation

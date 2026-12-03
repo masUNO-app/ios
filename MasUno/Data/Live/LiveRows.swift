@@ -13,9 +13,11 @@ nonisolated struct UniversityRow: Decodable, Sendable {
     let signupEnabled: Bool
     let centerLat: Double
     let centerLng: Double
+    /// Missing on a server from before regions.
+    let region: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name
+        case id, name, region
         case shortName = "short_name"
         case emailDomain = "email_domain"
         case ssoProvider = "sso_provider"
@@ -24,13 +26,15 @@ nonisolated struct UniversityRow: Decodable, Sendable {
         case centerLng = "center_lng"
     }
 
-    /// `nil` for a provider this build doesn't know: nobody could sign in there with it.
+    /// `nil` for a provider this build doesn't know: nobody could sign in there with it. A school
+    /// with no provider signs in with email codes, like Illinois Tech.
     var university: University? {
-        guard let provider = ssoProvider.flatMap(SSOProvider.init(rawValue:)) else { return nil }
+        let provider = ssoProvider.flatMap(SSOProvider.init(rawValue:))
+        if ssoProvider != nil, provider == nil { return nil }
         return University(
             id: id, name: name, shortName: shortName, emailDomain: emailDomain,
             centerLatitude: centerLat, centerLongitude: centerLng,
-            ssoProvider: provider, signupEnabled: signupEnabled
+            ssoProvider: provider, signupEnabled: signupEnabled, regionName: region
         )
     }
 }
@@ -354,9 +358,12 @@ nonisolated struct GameCardRow: Decodable, Sendable {
     let rotation: Rotation?
     /// Missing on a server from before virtual plans.
     let isVirtual: Bool
+    /// The host campus's short name. Missing on a server from before regions.
+    let hostSchool: String?
 
     enum CodingKeys: String, CodingKey {
         case id, title, capacity, notes, lat, lng
+        case hostSchool = "host_school"
         case hostID = "host_id"
         case hostFirstName = "host_first_name"
         case hostLastInitial = "host_last_initial"
@@ -391,6 +398,7 @@ nonisolated struct GameCardRow: Decodable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         isVirtual = try c.decodeIfPresent(Bool.self, forKey: .isVirtual) ?? false
+        hostSchool = try c.decodeIfPresent(String.self, forKey: .hostSchool)
         hostID = try c.decode(UUID.self, forKey: .hostID)
         hostFirstName = try c.decode(String.self, forKey: .hostFirstName)
         hostLastInitial = try c.decodeIfPresent(String.self, forKey: .hostLastInitial) ?? ""
@@ -441,7 +449,7 @@ nonisolated struct GameCardRow: Decodable, Sendable {
             autoRepost: autoRepost, repostedAt: repostedAt, createdAt: createdAt,
             myRole: myRole.flatMap(GameRole.init(rawValue:)), myJoinedAt: myJoinedAt,
             hasBlockedAttendee: hasBlockedAttendee, isBookmarked: isBookmarked, spotAlert: spotAlert,
-            chatMuted: chatMuted, rotation: rotation
+            chatMuted: chatMuted, rotation: rotation, hostSchool: hostSchool
         )
     }
 }
@@ -608,9 +616,11 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
     let interests: [String]
     let chatRulesAcceptedAt: Date?
     let isBetaTester: Bool
+    let universityRegion: String?
 
     enum CodingKeys: String, CodingKey {
         case id, interests
+        case universityRegion = "university_region"
         case chatRulesAcceptedAt = "chat_rules_accepted_at"
         case isBetaTester = "is_beta_tester"
         case firstName = "first_name"
@@ -641,6 +651,8 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
         chatRulesAcceptedAt = try c.decodeServerTimeIfPresent(forKey: .chatRulesAcceptedAt)
         // Missing on a server from before the badge.
         isBetaTester = try c.decodeIfPresent(Bool.self, forKey: .isBetaTester) ?? false
+        // Missing on a server from before regions.
+        universityRegion = try c.decodeIfPresent(String.self, forKey: .universityRegion)
     }
 
     /// `my_profile` doesn't carry the campus's sign-in provider; the map and Me card don't need it.
@@ -649,7 +661,8 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
             id: id, firstName: firstName, lastName: lastName, gradYear: gradYear,
             university: University(
                 id: universityID, name: universityName, shortName: universityShortName,
-                emailDomain: universityEmailDomain, centerLatitude: centerLat, centerLongitude: centerLng
+                emailDomain: universityEmailDomain, centerLatitude: centerLat, centerLongitude: centerLng,
+                regionName: universityRegion
             ),
             interests: interests.map(activity), chatRulesAcceptedAt: chatRulesAcceptedAt, isBetaTester: isBetaTester
         )
@@ -1002,11 +1015,33 @@ nonisolated func chatChannelName(gameID: UUID) -> String {
 }
 
 /// Must match the topic in `20261112000000_games_realtime`, which only lets the campus's people listen.
+/// For a server from before regions (20261204000000).
 nonisolated func gamesChannelName(campus: UUID) -> String {
     "campus:\(campus.uuidString.lowercased()):games"
 }
 
-/// `p_game_id` for `game_rotation`.
+/// Must match `private.my_region_games_topic()` (20261204000000): every campus in the region.
+nonisolated func gamesChannelName(region: String) -> String {
+    "region:\(region):games"
+}
+
+/// `set_join_info(p_game_id, p_info)`. Sends null, not "", to clear.
+nonisolated struct SetJoinInfoParams: Encodable, Sendable {
+    let gameID: UUID
+    let info: String?
+    enum CodingKeys: String, CodingKey {
+        case gameID = "p_game_id"
+        case info = "p_info"
+    }
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(gameID, forKey: .gameID)
+        let trimmed = info?.trimmingCharacters(in: .whitespacesAndNewlines)
+        try c.encode(trimmed?.isEmpty == false ? trimmed : nil, forKey: .info)
+    }
+}
+
+/// `p_game_id` for `game_rotation` and `join_info`.
 nonisolated struct GameRotationParams: Encodable, Sendable {
     let gameID: UUID
     enum CodingKeys: String, CodingKey { case gameID = "p_game_id" }

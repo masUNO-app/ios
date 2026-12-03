@@ -35,6 +35,9 @@ nonisolated struct University: Identifiable, Hashable, Codable, Sendable {
     var ssoProvider: SSOProvider?
     /// False once a campus closes: existing accounts still sign in, new ones can't.
     var signupEnabled = true
+    /// Campuses that share a map ("chicagoland"): their students see and join each other's plans.
+    /// Nil from a server before regions, where every campus is on its own.
+    var regionName: String?
 
     var center: CLLocationCoordinate2D { .init(latitude: centerLatitude, longitude: centerLongitude) }
     var region: MKCoordinateRegion { .init(center: center, span: Self.mapSpan) }

@@ -4,7 +4,8 @@ import Foundation
 // models only see these protocols, and only this folder imports `supabase-swift` (B7).
 // Every method throws `DomainError`. A change here is one PR reviewed by both coders.
 
-/// A ping on a campus's games channel (`campus:<id>:games`).
+/// A ping on a region's games channel (`region:<region>:games`), or a campus's on a server from
+/// before regions (`campus:<id>:games`).
 nonisolated enum GameChanges: Equatable, Sendable {
     /// These games changed, or a spot in them did.
     case games(Set<UUID>)
@@ -55,15 +56,24 @@ protocol GameRepository: AnyObject {
     func propsLeaderboardOptIn() async throws -> Bool
     func setPropsLeaderboardOptIn(_ on: Bool) async throws -> Bool
 
+    // Join details (1.0, `docs/API.md` "Join details"). Defaults below for backends without them.
+
+    /// The party code, Discord or room the host gave the people going. Nil when there's none, or
+    /// when you're not going.
+    func joinInfo(gameID: UUID) async throws -> String?
+    /// The host sets them, or clears them with nil. Changing them tells everyone going.
+    /// - Returns: What was saved, trimmed, or nil once cleared.
+    func setJoinInfo(gameID: UUID, _ info: String?) async throws -> String?
+
     func createGame(_ draft: GameDraft) async throws -> Game
     func updateGame(id: UUID, _ draft: GameDraft) async throws -> Game
     func cancelGame(id: UUID) async throws -> Game
     func joinGame(id: UUID) async throws -> Game
     func leaveGame(id: UUID) async throws -> Game
-    /// Fires when a game on `campus`, or a spot in one, changes, for as long as the caller keeps
-    /// listening. It says which games, not how, so callers re-read them. It ends if the connection
-    /// can't be made or drops.
-    func changes(campus: UUID) -> AsyncStream<GameChanges>
+    /// Fires when a game in `campus`'s region (or on `campus`, before regions), or a spot in one,
+    /// changes, for as long as the caller keeps listening. It says which games, not how, so callers
+    /// re-read them. It ends if the connection can't be made or drops.
+    func changes(campus: University) -> AsyncStream<GameChanges>
 
     /// Saves or unsaves a game. Saying the same thing twice leaves it that way.
     /// - Parameters:
@@ -94,6 +104,10 @@ extension GameRepository {
     func propsLeaderboard(prop: Prop, filter: String?) async throws -> PropsLeaderboard { throw DomainError.propsDisabled }
     func propsLeaderboardOptIn() async throws -> Bool { false }
     func setPropsLeaderboardOptIn(_ on: Bool) async throws -> Bool { throw DomainError.propsDisabled }
+
+    /// A backend without join details: there are never any, and they can't be set.
+    func joinInfo(gameID: UUID) async throws -> String? { nil }
+    func setJoinInfo(gameID: UUID, _ info: String?) async throws -> String? { throw DomainError.notAllowed }
 
     /// A backend without round nights.
     func fetchRotation(gameID: UUID) async throws -> RotationPlan {

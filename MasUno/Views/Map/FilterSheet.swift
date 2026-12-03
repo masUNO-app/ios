@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Figma "Filter plans": activities, when, how far and "Starting soon". The filters apply as you
+/// Figma "Filter plans": activities, when, how far, "Starting soon" and "Online". The filters apply as you
 /// change them, so the button can say how many games are left.
 struct FilterSheet: View {
     @Environment(GameStore.self) private var store
@@ -64,6 +64,25 @@ struct FilterSheet: View {
                 .padding(.vertical, 10)
                 .cardSurface(radius: Theme.Radius.field)
 
+                Toggle(isOn: $viewModel.onlineOnly) {
+                    HStack(spacing: 12) {
+                        IconTile(systemImage: "globe", color: Color(.person2).opacity(0.45))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Online")
+                                .font(.rounded(.body))
+                                .foregroundStyle(Theme.ink)
+                            Text("Only plans played online")
+                                .font(.rounded(.footnote))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+                .tint(Theme.accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .cardSurface(radius: Theme.Radius.field)
+                .accessibilityIdentifier("online-only-toggle")
+
                 VStack(spacing: 10) {
                     Button(count == 1 ? "Show 1 plan" : "Show \(count) plans") { dismiss() }
                         .pill(.primary)
@@ -78,6 +97,6 @@ struct FilterSheet: View {
             .padding(.bottom, 12)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .sheetChrome(detents: [.height(560), .large])
+        .sheetChrome(detents: [.height(640), .large])
     }
 }

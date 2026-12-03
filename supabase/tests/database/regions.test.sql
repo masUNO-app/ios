@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(24);
+select plan(25);
 
 create function pg_temp.act_as(p_user uuid) returns void language sql as $$
     select set_config('request.jwt.claim.sub', coalesce(p_user::text, ''), true)
@@ -45,6 +45,7 @@ insert into plans select 'courts', id from public.create_game('basketball', 'Pic
 select is((select host_school from public.game_cards where id = (select id from plans where name = 'online')), 'North',
     'a card names the host''s school');
 select is(private.my_region_games_topic(), 'region:lakeside:games', 'the region topic');
+select is((select university_region from public.my_profile), 'lakeside', 'my profile says my region');
 
 -- Sam at South sees both, with Nora's name, joins, sees who's going and chats.
 select pg_temp.act_as('22000000-0000-4000-8000-000000000012');

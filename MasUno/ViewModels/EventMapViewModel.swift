@@ -52,6 +52,8 @@ final class EventMapViewModel {
     var distanceFilter = DistanceFilter.anywhere
     /// Only games starting in the next hour.
     var startingSoonOnly = false
+    /// Only plans played online.
+    var onlineOnly = false
     var selectedID: UUID?
     /// The game whose popup is on the map. Lags behind `selectedID` while the popup shrinks away.
     private(set) var popupID: UUID?
@@ -192,11 +194,11 @@ final class EventMapViewModel {
     }
 
     /// "Today, 7:35 PM · 0.4 km · room for 4". The distance is left out when there's nowhere to measure
-    /// from; a virtual plan says "Virtual" instead, since its pin is only the campus.
+    /// from; a virtual plan says "Virtual" (or "Online · IIT") instead, since its pin is only the campus.
     func resultLine(for game: Game) -> String {
         var parts = [EventFormat.shortDayAndTime(game.startsAt)]
         if game.place.isVirtual {
-            parts.append(game.place.displayName)
+            parts.append(game.placeLabel(viewerCampus: campus?.shortName))
         } else if let origin = userCoordinate {
             parts.append(EventFormat.distance(from: origin, to: game.coordinate))
         }
@@ -206,7 +208,7 @@ final class EventMapViewModel {
 
     /// How many filters are on, for the badge on the Filter button.
     var activeFilterCount: Int {
-        sportFilter.count + (whenFilter == .anyTime ? 0 : 1) + (distanceFilter == .anywhere ? 0 : 1) + (startingSoonOnly ? 1 : 0)
+        sportFilter.count + (whenFilter == .anyTime ? 0 : 1) + (distanceFilter == .anywhere ? 0 : 1) + (startingSoonOnly ? 1 : 0) + (onlineOnly ? 1 : 0)
     }
 
     var filterLabel: String {
@@ -385,6 +387,7 @@ final class EventMapViewModel {
         whenFilter = .anyTime
         distanceFilter = .anywhere
         startingSoonOnly = false
+        onlineOnly = false
     }
 
     /// "Look farther away" on an empty map: drop the distance limit and zoom out.
@@ -474,6 +477,7 @@ final class EventMapViewModel {
     ) -> Bool {
         guard sportFilter.isEmpty || sportFilter.contains(event.activity) else { return false }
         if startingSoonOnly, !event.isSoon(now: now) { return false }
+        if onlineOnly, !event.place.isVirtual { return false }
         switch whenFilter {
         case .anyTime: break
         case .today: if !calendar.isDate(event.startsAt, inSameDayAs: now) { return false }

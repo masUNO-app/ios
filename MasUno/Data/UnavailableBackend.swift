@@ -38,7 +38,7 @@ final class UnavailableBackend: AuthService, GameRepository, ProfileRepository, 
     func cancelGame(id: UUID) async throws -> Game { throw DomainError.offline }
     func joinGame(id: UUID) async throws -> Game { throw DomainError.offline }
     func leaveGame(id: UUID) async throws -> Game { throw DomainError.offline }
-    func changes(campus: UUID) -> AsyncStream<GameChanges> { AsyncStream { $0.finish() } }
+    func changes(campus: University) -> AsyncStream<GameChanges> { AsyncStream { $0.finish() } }
     func setBookmark(id: UUID, on: Bool) async throws -> Game { throw DomainError.offline }
     func setSpotAlert(id: UUID, on: Bool) async throws -> Game { throw DomainError.offline }
     func importBookmarks(ids: [UUID], alertIDs: [UUID]) async throws { throw DomainError.offline }

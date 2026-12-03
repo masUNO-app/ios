@@ -191,6 +191,36 @@
         }
       }
     },
+    "Online" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En línea"
+          }
+        }
+      }
+    },
+    "Online · %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En línea · %@"
+          }
+        }
+      }
+    },
+    "Only plans played online" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo planes que se juegan en línea"
+          }
+        }
+      }
+    },
     "Played online" : {
       "localizations" : {
         "es" : {
@@ -8770,6 +8800,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu lugar quedará disponible para alguien más y %@ recibirá un aviso. También saldrás del chat del grupo."
+          }
+        }
+      }
+    },
+    "Party code or Discord (optional)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código de party o Discord (opcional)"
+          }
+        }
+      }
+    },
+    "e.g. Party code 7XK2, Discord hana#1" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "p. ej. Código 7XK2, Discord hana#1"
+          }
+        }
+      }
+    },
+    "Only players who join see this." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo lo ven quienes se unan."
+          }
+        }
+      }
+    },
+    "Join details" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para entrar"
+          }
+        }
+      }
+    },
+    "Copy join details" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar datos para entrar"
+          }
+        }
+      }
+    },
+    "Add a party code or Discord for the people who join" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrega un código de party o Discord para quienes se unan"
+          }
+        }
+      }
+    },
+    "Join details show once you join" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los datos para entrar aparecen cuando te unes"
+          }
+        }
+      }
+    },
+    "Your plan is up, but the join details didn't save. Add them from the plan." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu plan ya está publicado, pero no se guardaron los datos para entrar. Agrégalos desde el plan."
           }
         }
       }

@@ -85,9 +85,11 @@ The version gate runs before sign-in, so these need a read policy for `anon`, no
 | `university_lookup` | see below | `University` |
 | `activities` | `slug`, `kind`, `label_en`, `label_es`, `emoji`, `sort_order`, `postable`, `interest_selectable`, `active` | `Activity` |
 
-`university_lookup` is a view used by Find your school: every campus with an `sso_provider` that isn't `is_demo`, open or closed.
+`university_lookup` is a view used by Find your school: every campus that isn't `is_demo`, open or closed.
 Columns: `id`, `name`, `short_name`, `email_domain`, `sso_provider`, `tenant_id`, `signup_enabled`,
-`center_lat`, `center_lng` → `University`. This is how the launch campus stays data (SPEC §8.10). Closed
+`center_lat`, `center_lng`, `region` (1.0, `20261204000000_regions`; missing on an older server) → `University`.
+A null `sso_provider` is a campus that signs in with email codes only, like Illinois Tech; 1.0 lists it (0.9 and
+earlier builds leave it out). A provider the build doesn't know is left out. This is how the launch campus stays data (SPEC §8.10). Closed
 campuses stay listed so their existing accounts can sign back in; the auth hook stops new accounts there.
 With exactly one row where `signup_enabled` is true, onboarding names that campus; otherwise the copy stays generic.
 `tenant_id` is a record: Supabase sets the Azure tenant once per project, so the app doesn't send it.
@@ -188,6 +190,14 @@ them and game RPCs return them. RLS hides games whose host is in a blocked pair 
 | `my_chat_muted` | `bool` | `chatMuted` |
 | `is_bookmarked` | `bool` | `isBookmarked` |
 | `spot_alert` | `bool` | `spotAlert` |
+| `host_school` | `text` (1.0; missing on an older server) | `hostSchool`: the host campus's `short_name`. Cards show it before the host line when it isn't the reader's campus ("IIT · Valorant · Hosted by Ricardo T.") |
+
+**Regions (1.0, `20261204000000_regions`).** A plan is visible to, and can be joined, saved, chatted in, reported
+and given props in by, every student whose campus shares the host campus's `universities.region`
+(`monterrey`, `chicagoland`, `demo`). Profiles follow, so `game_cards` and `game_attendees` show names across the
+region; the house account is visible everywhere. Tec is alone in `monterrey`, so nothing changes there. Guest
+browsing (`guest_games`), the props leaderboard and win-back stay per campus. Interest tips go region-wide only for
+virtual plans.
 
 How `GameRepository` reads it:
 
@@ -220,7 +230,8 @@ Your own row, or none until `complete_profile` has run: `id`, `first_name`, `las
 `university_id`, `university_name`, `university_short_name`, `university_email_domain`, `center_lat`,
 `center_lng` (→ `Profile.university`; the map opens here, so review accounts land on the demo campus),
 `interests text[]`, `guidelines_accepted_at?`, `banned_at?`, `chat_rules_accepted_at?` (0.6), `is_beta_tester` (1.0;
-missing on an older server, read as `false`). `AuthService` uses
+missing on an older server, read as `false`), `university_region` (1.0; missing on an older server, where the app
+listens on the campus channel). `AuthService` uses
 `guidelines_accepted_at` and `banned_at` to choose between `.needsGuidelines`, `.suspended` and `.signedIn`.
 
 ## RPCs
@@ -278,6 +289,21 @@ Rules the signatures don't show:
   Repeating the call does not decrement counts again. **`unblock`** never rejoins removed games.
   Both operations emit a campus invalidation without actor/game IDs. Clients reload cached
   games, attendees, activity and chat pages; in-flight responses cannot restore revoked content.
+
+## Join details (1.0)
+
+The party code, Discord or room a host gives the people who join (`20261204000200_join_info`). They live in
+`private.game_join_info`, not on `games`, because `authenticated` can read `games` columns directly.
+
+| RPC | Returns | Errors |
+| --- | --- | --- |
+| `join_info(p_game_id)` | `text?`: the details, or null when there are none or you aren't the host or going | `not_authenticated`, `suspended` |
+| `set_join_info(p_game_id, p_info)` | `text?`: what was saved, trimmed; null or blank clears | `not_found`, `not_allowed` (not the host), `cancelled`, `ended`, `invalid_text` (over 200 characters, a link, or the word filter) |
+
+Changing or clearing them (not the first time they're set) bumps `material_change_at`, adds a
+`meet_point_updated` row to `game_activity` and sends the people going the usual `game_changed` push, which never
+carries the text. The `changed` ping makes their phones read them again. 1.0 sets them right after
+`create_game` for a new online plan.
 
 ## Group chat (0.6)
 
@@ -343,8 +369,10 @@ checks every 15 seconds while a chat is open, in case the channel is down.
 
 ### Game changes
 
-Every statement that writes `games` or `rsvps` sends a Broadcast with event `changed` on the private channel
-`campus:<university_id>:games`, once per campus it touched, with `{"ids": [<game IDs>]}`. Over 50 games, the
+Every statement that writes `games` or `rsvps` sends a Broadcast with event `changed` on the private channels
+`region:<region>:games` (1.0) and `campus:<university_id>:games` (0.9 and earlier), once per campus it touched, with
+`{"ids": [<game IDs>]}`. 1.0 listens on its region's channel when `my_profile.university_region` is set, and on its
+campus's otherwise. The campus send can go once `min_supported_version` is 1.0. Over 50 games, the
 payload is `{}`: re-read everything on screen. Only that campus's signed-in, unbanned people can listen. The IDs
 say which games changed, not how, so the app re-reads those through the RLS views (and the map, if one it
 didn't hold might belong there). Bursts are debounced, each phone waits a random extra moment so a campus's

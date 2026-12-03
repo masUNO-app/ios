@@ -247,6 +247,7 @@ struct EventMapView: View {
             )
             // Annotation content doesn't inherit the environment.
             .environment(\.currentUserID, store.profile?.id)
+            .environment(\.viewerCampus, store.campus?.shortName)
             .fontDesign(.rounded)
         }
         .annotationTitles(.hidden)
@@ -301,6 +302,7 @@ struct EventMapView: View {
                         .environment(store)
                         .environment(appViewModel)
                         .environment(\.currentUserID, store.profile?.id)
+                        .environment(\.viewerCampus, store.campus?.shortName)
                         .fontDesign(.rounded)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                             let grew = height > viewModel.popupHeight + 1

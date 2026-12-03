@@ -38,6 +38,11 @@ struct EventDetailView: View {
             }
         }
         .task(id: viewModel.eventID) { await load() }
+        // Join details: on opening, after joining or leaving, and when the host changes them.
+        .task(id: JoinInfoKey(game: store.game(viewModel.eventID))) {
+            guard store.game(viewModel.eventID)?.isGoing == true else { return }
+            await store.loadJoinInfo(viewModel.eventID)
+        }
         .onAppear {
             AppGroupStore.openGameID = viewModel.eventID.uuidString
             PushNotificationService.clearDelivered(thread: "game:\(viewModel.eventID.uuidString)")
@@ -164,7 +169,7 @@ struct EventDetailView: View {
                     .font(.rounded(.title, .bold))
                     .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text(verbatim: event.hostLine)
+                Text(verbatim: event.hostLine(viewerCampus: store.campus?.shortName))
                     .font(.rounded(.subheadline))
                     .foregroundStyle(Theme.mutedLarge)
             }
@@ -262,7 +267,7 @@ struct EventDetailView: View {
             if event.place.isVirtual {
                 // Played online: nowhere to go, so no Maps and no meet-up spot.
                 detailRow("globe") {
-                    Text("Virtual")
+                    Text(verbatim: event.placeLabel(viewerCampus: store.campus?.shortName))
                         .font(.rounded(.subheadline, .bold))
                         .foregroundStyle(Theme.ink)
                     Text("Played online")
@@ -294,6 +299,8 @@ struct EventDetailView: View {
             .accessibilityHint("Opens directions in Maps")
             }
 
+            joinInfo(event, state: state)
+
             if event.meetPoint == nil, state == .hosting, !event.place.isVirtual {
                 Button {
                     appViewModel.presentGameForm(editing: event.id)
@@ -319,6 +326,54 @@ struct EventDetailView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(radius: 20)
+    }
+
+    /// The party code or Discord: to the host and players going, with Copy. An online plan tells
+    /// everyone else they show once they join, and the host how to add them.
+    @ViewBuilder
+    private func joinInfo(_ event: Game, state: GameStatus) -> some View {
+        if state == .going || state == .hosting {
+            if let info = store.joinInfoByGame[event.id] {
+                HStack(alignment: .top, spacing: 12) {
+                    detailRow("number") {
+                        Text("Join details")
+                            .font(.rounded(.footnote))
+                            .foregroundStyle(Theme.mutedLarge)
+                        Text(verbatim: info)
+                            .font(.rounded(.subheadline, .bold))
+                            .foregroundStyle(Theme.ink)
+                            .textSelection(.enabled)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Button("Copy", systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = info
+                        Announce.post(String.app("Copied"))
+                    }
+                    .labelStyle(.iconOnly)
+                    .pill(.secondary, expands: false, size: .regular)
+                    .accessibilityLabel(Text("Copy join details"))
+                    .accessibilityIdentifier("copy-join-info")
+                }
+            } else if event.place.isVirtual, state == .hosting {
+                Button {
+                    appViewModel.presentGameForm(editing: event.id)
+                } label: {
+                    Label("Add a party code or Discord for the people who join", systemImage: "number")
+                        .buttonShapeUnderline()
+                        .labelStyle(IconRowLabelStyle(iconWidth: 20, spacing: 12))
+                        .font(.rounded(.subheadline, .bold))
+                        .foregroundStyle(Theme.accentText)
+                        .multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.plain)
+            }
+        } else if event.place.isVirtual, state == .open || state == .full, !event.hidesPeople {
+            detailRow("lock") {
+                Text("Join details show once you join")
+                    .font(.rounded(.footnote))
+                    .foregroundStyle(Theme.mutedLarge)
+            }
+        }
     }
 
     /// `systemImage` nil draws the place pin.
@@ -490,5 +545,16 @@ struct EventDetailView: View {
                 .foregroundStyle(Theme.mutedLarge)
                 .multilineTextAlignment(.center)
         }
+    }
+}
+
+/// What a plan's join details depend on: whether you're going, and the host's last change.
+private struct JoinInfoKey: Hashable {
+    var role: GameRole?
+    var changedAt: Date?
+
+    init(game: Game?) {
+        role = game?.myRole
+        changedAt = game?.materialChangeAt
     }
 }

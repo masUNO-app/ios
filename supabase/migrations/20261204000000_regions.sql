@@ -14,7 +14,7 @@
 -- Compatible with 0.9: every campus gets `monterrey` unless listed below, and Tec is alone in it, so
 -- a 0.9 phone sees exactly what it did. Live updates go to both `campus:<id>:games` (0.9) and
 -- `region:<region>:games` (1.0); drop the campus send once `min_supported_version` is 1.0.
--- `game_cards` and `university_lookup` only gain columns at the end.
+-- `game_cards`, `my_profile` and `university_lookup` only gain columns at the end.
 
 -- 1. Data --------------------------------------------------------------------------------------
 
@@ -33,6 +33,16 @@ with (security_invoker = true) as
 select id, name, short_name, email_domain, sso_provider, tenant_id, signup_enabled, center_lat, center_lng,
        region
 from public.universities where not is_demo;
+
+-- As in 20261114000000, with the campus's region at the end: the app listens on its region's games.
+create or replace view public.my_profile
+with (security_invoker = false) as
+select p.id, p.first_name, p.last_name, p.grad_year, p.university_id, u.name as university_name,
+       u.short_name as university_short_name, u.email_domain as university_email_domain,
+       u.center_lat, u.center_lng, p.interests, p.guidelines_accepted_at, p.banned_at,
+       p.chat_rules_accepted_at, p.is_beta_tester, u.region as university_region
+from public.profiles p join public.universities u on u.id = p.university_id
+where p.id = auth.uid();
 
 -- 2. Rules -------------------------------------------------------------------------------------
 

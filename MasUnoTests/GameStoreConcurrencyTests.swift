@@ -36,7 +36,7 @@ final class ControlledGames: GameRepository {
     func setBookmark(id: UUID, on: Bool) async throws -> Game { if let bookmarkWrite { return try await bookmarkWrite(id, on) }; return try await backend.setBookmark(id: id, on: on) }
     func setSpotAlert(id: UUID, on: Bool) async throws -> Game { try await backend.setSpotAlert(id: id, on: on) }
     func importBookmarks(ids: [UUID], alertIDs: [UUID]) async throws { try await backend.importBookmarks(ids: ids, alertIDs: alertIDs) }
-    func changes(campus: UUID) -> AsyncStream<GameChanges> {
+    func changes(campus: University) -> AsyncStream<GameChanges> {
         AsyncStream { continuation in changeSink = continuation; changesReady.open() }
     }
 }

@@ -62,6 +62,39 @@ struct VirtualPlanTests {
         _ = store
     }
 
+    /// "Virtual" at your own school, "Online · IIT" from another one in the region, whose pin it shares.
+    @Test func anOnlinePlanSaysWhichSchoolItsFrom() throws {
+        var game = try #require(MockFixtures.world(now: .now).games.first { $0.id == MockFixtures.GameID.open })
+        let court = game.place.name
+        #expect(game.placeLabel(viewerCampus: "DePaul") == court)
+        game.place = .virtual(at: MockFixtures.tec.center)
+        #expect(game.placeLabel(viewerCampus: "Tec") == "Virtual")
+        game.hostSchool = "IIT"
+        #expect(game.placeLabel(viewerCampus: "IIT") == "Virtual")
+        #expect(game.placeLabel(viewerCampus: "DePaul") == "Online · IIT")
+    }
+
+    @Test func theOnlineFilterKeepsOnlyOnlinePlans() async throws {
+        let (store, _) = await store()
+        let form = GameFormViewModel()
+        form.sport = try #require(store.postableActivities.first { $0.slug == "valorant" })
+        form.isVirtual = true
+        form.name = "Ranked from home"
+        form.day = form.dayOptions[1]
+        #expect(await form.save(in: store))
+
+        let vm = EventMapViewModel()
+        vm.setCampus(MockFixtures.tec)
+        let all = vm.mapEvents(in: store)
+        vm.onlineOnly = true
+        #expect(vm.activeFilterCount == 1)
+        let online = vm.mapEvents(in: store)
+        #expect(!online.isEmpty && online.count < all.count)
+        #expect(online.allSatisfy { $0.place.isVirtual })
+        vm.resetFilters()
+        #expect(!vm.onlineOnly && vm.mapEvents(in: store).count == all.count)
+    }
+
     /// A new plan sends `p_is_virtual` only when it's virtual; an edit always does, since leaving it
     /// out keeps the plan virtual.
     @Test func paramsSayVirtualWhenTheyHaveTo() throws {
@@ -117,5 +150,74 @@ struct VirtualPlanTests {
         #expect(ActivitySearch.completion(of: "Valorant", to: "Valorant") == nil)
         #expect(ActivitySearch.completion(of: "rant", to: "Valorant") == nil)
         #expect(ActivitySearch.completion(of: "", to: "Valorant") == nil)
+    }
+}
+
+/// Join details (party code, Discord): set with a new online plan, read only by the people going,
+/// and checked like notes.
+@MainActor
+struct JoinInfoTests {
+    private func store() async -> (GameStore, MockBackend) {
+        let backend = MockBackend(esports: true)
+        let store = GameStore(
+            games: backend, profiles: backend, safety: backend, chat: backend, catalog: backend,
+            defaults: UserDefaults(suiteName: "JoinInfoTests.\(UUID().uuidString)")!
+        )
+        await store.load()
+        return (store, backend)
+    }
+
+    private func onlinePlan(in store: GameStore) throws -> GameFormViewModel {
+        let form = GameFormViewModel()
+        form.sport = try #require(store.postableActivities.first { $0.slug == "valorant" })
+        form.isVirtual = true
+        form.name = "Need a 5th"
+        form.day = form.dayOptions[1]
+        return form
+    }
+
+    @Test func aNewOnlinePlanKeepsItsJoinDetails() async throws {
+        let (store, _) = await store()
+        let form = try onlinePlan(in: store)
+        form.joinInfo = "  Party code 7XK2  "
+        #expect(await form.save(in: store))
+        let id = try #require(store.lastCreatedID)
+        #expect(store.joinInfoByGame[id] == "Party code 7XK2")
+
+        // An edit starts from them and only sends a change.
+        let edit = GameFormViewModel(editing: try #require(store.game(id)))
+        await edit.loadJoinInfo(from: store)
+        #expect(edit.joinInfo == "Party code 7XK2")
+        edit.joinInfo = ""
+        #expect(await edit.save(in: store))
+        #expect(store.joinInfoByGame[id] == nil)
+    }
+
+    @Test func joinDetailsFollowTheTextRules() async throws {
+        let (store, _) = await store()
+        let form = try onlinePlan(in: store)
+        form.joinInfo = "join at https://example.com"
+        #expect(!(await form.save(in: store)))
+        #expect(form.joinInfoError != nil)
+        #expect(form.firstInvalidField == .joinInfo)
+        form.joinInfo = String(repeating: "a", count: GameDraft.joinInfoLimit + 10)
+        #expect(form.joinInfo.count == GameDraft.joinInfoLimit)
+    }
+
+    @Test func onlyThePeopleGoingReadThem() async throws {
+        let (store, _) = await store()
+        // You're in the round night: its Discord shows.
+        await store.loadJoinInfo(MockFixtures.GameID.roundNight)
+        #expect(store.joinInfoByGame[MockFixtures.GameID.roundNight] == MockFixtures.joinInfo[MockFixtures.GameID.roundNight])
+        // Not going: nothing is read.
+        await store.loadJoinInfo(MockFixtures.GameID.roundNightOpen)
+        #expect(store.joinInfoByGame[MockFixtures.GameID.roundNightOpen] == nil)
+    }
+
+    @Test func onlyTheHostSetsThem() async throws {
+        let (_, backend) = await store()
+        await #expect(throws: DomainError.notAllowed) {
+            try await backend.setJoinInfo(gameID: MockFixtures.GameID.roundNight, "mine now")
+        }
     }
 }

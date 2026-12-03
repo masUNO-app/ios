@@ -101,6 +101,7 @@ struct MapPresentationTests {
                 .contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return false }
             guard vm.sportFilter.isEmpty || vm.sportFilter.contains(event.activity) else { return false }
             if vm.startingSoonOnly, !event.isSoon(now: now) { return false }
+            if vm.onlineOnly, !event.place.isVirtual { return false }
             switch vm.whenFilter {
             case .anyTime: break
             case .today: if !Calendar.current.isDate(event.startsAt, inSameDayAs: now) { return false }

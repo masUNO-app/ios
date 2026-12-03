@@ -53,6 +53,9 @@ final class GameStore {
     private var cache: [UUID: Game] = [:]
     private var mapIDs: [UUID] = []
     private var attendeesByGame: [UUID: [Attendee]] = [:]
+    /// Join details (party code, Discord) of plans you host or are going to, as last read. Read
+    /// when Event detail opens and whenever the plan changes; dropped when you leave.
+    private(set) var joinInfoByGame: [UUID: String] = [:]
     /// Each game's going count when its attendees were last fetched, to spot a stale list.
     @ObservationIgnored private var attendeeCounts: [UUID: Int] = [:]
     @ObservationIgnored private var attendeeDates: [UUID: Date] = [:]
@@ -507,10 +510,10 @@ final class GameStore {
         attendeeRevision += 1
     }
 
-    /// Re-reads when a game or spot on your campus changes on another phone. Opens once per
+    /// Re-reads when a game or spot in your region changes on another phone. Opens once per
     /// signed-in session; `reset()` closes it.
     private func listenForGameChanges() {
-        guard changesTask == nil, let campus = profile?.university.id else { return }
+        guard changesTask == nil, let campus = profile?.university else { return }
         changesTask = Task { [weak self] in
             var failures = 0
             while !Task.isCancelled {
@@ -1107,7 +1110,7 @@ final class GameStore {
                 return
             }
             applyWrite(game)
-            if joining { asksForNotificationPrimer = true }
+            if joining { asksForNotificationPrimer = true } else { joinInfoByGame[id] = nil }
             succeeded("membership:\(id)")
         } catch {
             guard context == sessionID else { return }
@@ -1159,6 +1162,17 @@ final class GameStore {
             if !mapIDs.contains(game.id) { mapIDs.insert(game.id, at: 0) }
             lastCreatedID = game.id
             asksForNotificationPrimer = true
+            if let info = draft.joinInfo {
+                // The plan is up either way; the host can add them again from Event detail.
+                do {
+                    let saved = try await games.setJoinInfo(gameID: game.id, info)
+                    guard context == sessionID else { return }
+                    joinInfoByGame[game.id] = saved
+                } catch {
+                    guard context == sessionID, !OperationCancellation.isCancellation(error) else { return }
+                    notice = String.app("Your plan is up, but the join details didn't save. Add them from the plan.")
+                }
+            }
         } catch {
             guard context == sessionID, !OperationCancellation.isCancellation(error) else { throw CancellationError() }
             throw noteThrown(error)
@@ -1187,6 +1201,38 @@ final class GameStore {
                 return
             }
             applyWrite(updated)
+            activityByGame[id] = nil
+        } catch {
+            guard context == sessionID, !OperationCancellation.isCancellation(error) else { throw CancellationError() }
+            throw noteThrown(error)
+        }
+    }
+
+    // MARK: Join details
+
+    /// Reads a plan's join details, if you host it or are going. Keeps the last ones on failure,
+    /// and forgets them once you're not going.
+    func loadJoinInfo(_ id: UUID) async {
+        guard !isGuest, game(id)?.isGoing == true else { joinInfoByGame[id] = nil; return }
+        let context = sessionID
+        do {
+            let info = try await games.joinInfo(gameID: id)
+            guard context == sessionID, game(id)?.isGoing == true else { return }
+            joinInfoByGame[id] = info
+        } catch {
+            guard context == sessionID else { return }
+            failedRead(error, resource: "join-info:\(id)")
+        }
+    }
+
+    /// The host sets or clears (nil or blank) a plan's join details. Throws so the sheet can show it.
+    func setJoinInfo(_ id: UUID, to info: String?) async throws {
+        try requireAccount()
+        let context = sessionID
+        do {
+            let saved = try await games.setJoinInfo(gameID: id, info)
+            guard context == sessionID else { throw CancellationError() }
+            joinInfoByGame[id] = saved
             activityByGame[id] = nil
         } catch {
             guard context == sessionID, !OperationCancellation.isCancellation(error) else { throw CancellationError() }
@@ -1627,6 +1673,7 @@ final class GameStore {
         cache = [:]
         mapIDs = []
         attendeesByGame = [:]
+        joinInfoByGame = [:]
         attendeeCounts = [:]
         activityByGame = [:]
         missingIDs = []

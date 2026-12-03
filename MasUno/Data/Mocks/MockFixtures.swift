@@ -50,6 +50,9 @@ enum MockFixtures {
         static let justEnded = UUID(uuidString: "00000000-0000-0000-0000-00000000A009")!
     }
 
+    /// Join details the fixtures start with: the round night you're in has a Discord channel.
+    static let joinInfo: [UUID: String] = [GameID.roundNight: "Discord: tec-esports, voice channel Lobby 2"]
+
     enum Places {
         static let basketballCourts = Place(name: MockFixtures.spanishShot("Tec basketball courts", "Canchas de básquet del Tec"), address: "Av. Eugenio Garza Sada 2501 Sur, Tecnológico, Monterrey, N.L.", latitude: 25.6521, longitude: -100.2903)
         static let stadium = Place(name: "Estadio Borregos", address: "Av. Luis Elizondo, Tecnológico, Monterrey, N.L.", latitude: 25.6489, longitude: -100.2868)

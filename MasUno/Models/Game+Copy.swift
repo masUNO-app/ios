@@ -10,6 +10,21 @@ extension Game {
         return String.app("\(activity.name) · Hosted by \(host)")
     }
 
+    /// The host line, after the host's school when it isn't yours: "IIT · Valorant · Hosted by
+    /// Ricardo T." for a DePaul student, just the host line at your own school or before regions.
+    func hostLine(viewerCampus: String?) -> String {
+        guard let hostSchool, !hidesPeople, hostSchool != viewerCampus else { return hostLine }
+        return hostSchool + " · " + hostLine
+    }
+
+    /// Where it is, in a few words: the place, "Virtual", or "Online · IIT" for an online plan from
+    /// another school in your region, since its pin sits at that school.
+    func placeLabel(viewerCampus: String?) -> String {
+        guard place.isVirtual else { return place.name }
+        guard let hostSchool, hostSchool != viewerCampus else { return place.displayName }
+        return String.app("Online · \(hostSchool)")
+    }
+
     /// "Room for 4 more", "Room for one more", "Full".
     var roomLine: String {
         if isFull { return String.app("Full") }

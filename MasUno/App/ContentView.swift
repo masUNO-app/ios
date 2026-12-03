@@ -46,6 +46,7 @@ struct ContentView: View {
         .environment(appearance)
         .environment(\.locale, language.locale)
         .environment(\.currentUserID, store.profile?.id)
+        .environment(\.viewerCampus, store.campus?.shortName)
         .tint(Theme.accent)
         // SF Pro Rounded throughout (SPEC §7.7.2, R7-10).
         .fontDesign(.rounded)

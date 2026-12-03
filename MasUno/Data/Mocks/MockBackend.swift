@@ -76,6 +76,8 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
     /// Each round night's groups so far, as person IDs: locked when a round is revealed, so people
     /// who join later never reshuffle a round that's already out.
     private var rotationGroups: [UUID: [[[UUID]]]] = [:]
+    /// Join details by game, as `private.game_join_info`.
+    private var joinInfo: [UUID: String] = MockFixtures.joinInfo
     /// Props you gave, by plan, round (-1 for a whole plan) and person, like `private.props`.
     private var givenProps: [PropsTarget: Set<Prop>] = [:]
     /// `props_leaderboard_opt_in`.
@@ -456,6 +458,31 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         return (activity[gameID] ?? []).filter { entry in
             !(entry.actor.map { hasBlock(with: $0.id) } ?? false)
         }
+    }
+
+    /// Like `join_info`: only for the host and people going.
+    func joinInfo(gameID: UUID) async throws -> String? {
+        try await begin()
+        let game = try visibleGame(gameID)
+        return game.myRole == nil ? nil : joinInfo[gameID]
+    }
+
+    /// Like `set_join_info`: the host's, with the notes' text rules. A change, not the first one, is
+    /// a meet-up change in the group chat.
+    func setJoinInfo(gameID: UUID, _ info: String?) async throws -> String? {
+        try await begin()
+        let game = try visibleGame(gameID)
+        guard game.myRole == .host else { throw DomainError.notAllowed }
+        if game.isCancelled { throw DomainError.cancelled }
+        if game.hasEnded(now: now) { throw DomainError.ended }
+        let trimmed = info?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let new = trimmed?.isEmpty == false ? trimmed : nil
+        if let new, new.count > GameDraft.joinInfoLimit || !TextFilter.isFriendly(new) || TextFilter.hasLink(new) { throw DomainError.invalidText }
+        let old = joinInfo[gameID]
+        guard new != old else { return new }
+        joinInfo[gameID] = new
+        if old != nil { log(.meetPointUpdated, gameID, actor: me) }
+        return new
     }
 
     /// Like a future `game_rotation`: rounds from the game's start, and the groups of every round
@@ -985,8 +1012,8 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         }
     }
 
-    /// One campus in the mock, so `campus` isn't checked.
-    func changes(campus: UUID) -> AsyncStream<GameChanges> {
+    /// One region in the mock, so `campus` isn't checked.
+    func changes(campus: University) -> AsyncStream<GameChanges> {
         AsyncStream { continuation in
             let listener = UUID()
             gameChangeListeners[listener] = continuation
