@@ -390,6 +390,11 @@ struct EventMapView: View {
                         .motionAwareAnimation(.spring(duration: 0.4, bounce: 0.22), value: viewModel.isPopupShown)
                 }
                 .annotationTitles(.hidden)
+                // Tagged like its pin. On iOS 18 a tap on an untagged annotation reads as a tap on
+                // the empty map and clears the selection, so Alert me, Bookmark (anything in the
+                // popup that doesn't navigate) closed the popup. Tapping it now selects what's
+                // already selected.
+                .tag(id)
             }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))

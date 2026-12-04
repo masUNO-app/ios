@@ -3,7 +3,7 @@
 -- and signed-out callers run only what's meant for them.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(42);
+select plan(43);
 
 create function pg_temp.act_as(p_user uuid) returns void language plpgsql as $$
 begin
@@ -169,13 +169,15 @@ select throws_ok($$ select public.register_device('anontokenanontoken', 'sandbox
     'and so are the notification RPCs');
 select lives_ok($$ select * from public.guest_games(null) $$,
     'guest browsing still works');
+select lives_ok($$ select * from public.guest_online_games() $$,
+    'and so does browsing online plans');
 select lives_ok($$ select public.waitlist_export('wrong') $$, 'and so does the website''s waitlist export');
 reset role;
 select is_empty($$
     select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
-      and p.proname not in ('guest_games', 'waitlist_join', 'waitlist_export', 'activity_catalog')
-$$, 'anon can execute nothing else in public (activity_catalog, 20261126000000, is public data)');
+      and p.proname not in ('guest_games', 'guest_online_games', 'waitlist_join', 'waitlist_export', 'activity_catalog')
+$$, 'anon can execute nothing else in public (activity_catalog, 20261126000000, is public data; guest_online_games, 20261206000200, is guest browsing)');
 
 select * from finish();
 rollback;
