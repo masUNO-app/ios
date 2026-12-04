@@ -46,10 +46,39 @@ nonisolated struct OnlineCamera: Equatable, Sendable {
     }
 }
 
+nonisolated extension WorldLand {
+    /// A continent, roughly: boxes of latitude and longitude, good enough to color the dots.
+    nonisolated enum Region: Int, CaseIterable, Identifiable, Sendable {
+        /// Canada, Alaska and Greenland; the United States and Mexico; Central America.
+        case farNorth, northAmerica, centralAmerica, southAmerica, europe, africa, asia, oceania
+
+        var id: Int { rawValue }
+    }
+
+    /// The region of a cell, from its center.
+    static func region(row: Int, column: Int) -> Region {
+        let column = ((column % columns) + columns) % columns
+        let lng = Double(column) * 0.5 - 179.75
+        let lat = 79.75 - Double(row) * 0.5
+        if lng < -25 {
+            if lat <= 8.5 { return .southAmerica }
+            if lat > 49 || lat > 45 && lng > -83 { return .farNorth }
+            if lat < 17.5 && lng > -92.5 { return .centralAmerica }
+            return .northAmerica
+        }
+        if lng > 130 && lat < 0 || lng > 110 && lat < -10 { return .oceania }
+        if lat > 36 && lng < 40 || lat > 45 && lng < 60 { return .europe }
+        if lng < 52 && lat < 37.5 && !(lng > 34.5 && lat > 12.5) { return .africa }
+        return .asia
+    }
+}
+
 /// Land as a grid of dots. Only the cells on screen are drawn, and fewer of them as the map zooms
-/// out, so dots stay about 6 pt apart at any zoom.
+/// out, so dots stay about 6 pt apart at any zoom. With a region, only that region's dots, so each
+/// continent can have its own color.
 nonisolated struct LandDots: Shape {
     var camera: OnlineCamera
+    var region: WorldLand.Region?
 
     var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
         get { camera.animatableData }
@@ -74,7 +103,8 @@ nonisolated struct LandDots: Shape {
         var path = Path()
         for row in stride(from: firstRow, through: lastRow, by: step) {
             for column in stride(from: firstColumn, through: lastColumn, by: step)
-            where WorldLand.isLand(row: row + step / 2, column: column + step / 2) {
+            where (region == nil || WorldLand.region(row: row + step / 2, column: column + step / 2) == region)
+                && WorldLand.isLand(row: row + step / 2, column: column + step / 2) {
                 let x = origin.x + (CGFloat(column) + CGFloat(step) / 2) * cell
                 let y = origin.y + (CGFloat(row) + CGFloat(step) / 2) * cell
                 path.addEllipse(in: CGRect(x: x - dot / 2, y: y - dot / 2, width: dot, height: dot))

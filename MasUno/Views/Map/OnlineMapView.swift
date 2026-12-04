@@ -12,6 +12,7 @@ struct OnlineMapView: View {
     var mapViewModel: EventMapViewModel
     var now: Date
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let lobbies = lobbies
@@ -19,9 +20,16 @@ struct OnlineMapView: View {
 
         ZStack {
             Theme.background
-            LandDots(camera: model.camera)
-                .fill(Theme.ink.opacity(0.13))
-                .accessibilityHidden(true)
+            // The sea: a soft blue wash.
+            LinearGradient(
+                colors: [Color(.sportPadel).opacity(0.2), Color(.sportVolleyball).opacity(0.14)],
+                startPoint: .top, endPoint: .bottom
+            )
+            ForEach(WorldLand.Region.allCases) { region in
+                LandDots(camera: model.camera, region: region)
+                    .fill(Self.color(of: region).opacity(colorScheme == .dark ? 0.6 : 0.85))
+            }
+            .accessibilityHidden(true)
             OnlineMapLayout(camera: model.camera) {
                 ForEach(shownPlaces(in: lobbies)) { place in
                     bubble(place, in: lobbies, home: home)
@@ -79,6 +87,20 @@ struct OnlineMapView: View {
     private func shownPlaces(in lobbies: OnlineLobbies) -> [OnlineMapPlace] {
         guard let country = model.openCountry else { return lobbies.countries }
         return lobbies.cities(in: country)
+    }
+
+    /// Each continent's dots.
+    static func color(of region: WorldLand.Region) -> Color {
+        switch region {
+        case .farNorth: Color(.person6)
+        case .northAmerica: Color(.person3)
+        case .centralAmerica: Color(.person1)
+        case .southAmerica: Color(.person4)
+        case .europe: Color(.person2)
+        case .africa: Color(.person7)
+        case .asia: Color(.person5)
+        case .oceania: Color(.sportPadel)
+        }
     }
 
     // MARK: Bubbles
@@ -182,8 +204,9 @@ struct OnlineMapView: View {
     }
 }
 
-/// A country or city on the Online view: a glow sized and tinted by its open lobbies (the
-/// "heatmap"), under a label with its name and count. Your own country is bright; others dimmed.
+/// A country or city on the Online view: a glow sized and strengthened by its open lobbies (the
+/// "heatmap"), under a label with its name and count, all in the place's own color. Your own
+/// country is bright; others dimmed.
 struct OnlineBubble: View {
     var place: OnlineMapPlace
     var count: Int
@@ -204,6 +227,16 @@ struct OnlineBubble: View {
         }
     }
 
+    /// The place's own color, the same every time: its glow, ring and count.
+    private var tint: Color {
+        let palette: [Color] = [
+            Color(.person3), Color(.person6), Color(.person2), Color(.person1),
+            Color(.person5), Color(.person4), Color(.person7)
+        ]
+        let seed = place.id.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        return palette[seed % palette.count]
+    }
+
     private var label: some View {
         Button(action: action) {
             HStack(spacing: 6) {
@@ -214,22 +247,26 @@ struct OnlineBubble: View {
                     .font(.rounded(.subheadline, .bold))
                     .foregroundStyle(Theme.ink)
                 Text(verbatim: countLine)
-                    .font(.rounded(.subheadline))
-                    .foregroundStyle(Theme.muted)
+                    .font(.rounded(.footnote, .bold))
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(tint.opacity(count == 0 ? 0.2 : 0.5), in: .capsule)
             }
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, 14)
+            .padding(.leading, 14)
+            .padding(.trailing, 7)
             .frame(minHeight: 40)
             .background(Theme.card, in: .capsule)
             .overlay {
-                Capsule().strokeBorder(isHighlighted ? Theme.accent : Theme.separator, lineWidth: isHighlighted ? 3 : 1)
+                Capsule().strokeBorder(isHighlighted ? Theme.accent : tint, lineWidth: isHighlighted ? 3 : 2)
             }
             .shadow(color: Theme.shadowInk.opacity(0.14), radius: 6, y: 3)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .opacity(isDimmed ? 0.6 : 1)
+        .opacity(isDimmed ? 0.75 : 1)
         .scaleEffect(isHighlighted && !reduceMotion ? 1.1 : 1)
         .animation(.spring(duration: 0.5, bounce: 0.4), value: isHighlighted)
         .accessibilityLabel(Text(verbatim: "\(place.displayName), \(accessibilityCount)"))
@@ -239,10 +276,9 @@ struct OnlineBubble: View {
     /// Bigger and stronger with more lobbies open; just a faint ring with none.
     private var glow: some View {
         let size = 84 + 96 * heat
-        let color = isDimmed ? Theme.muted : Theme.accent
         return Circle()
             .fill(RadialGradient(
-                colors: [color.opacity((count == 0 ? 0.08 : 0.25 + 0.4 * heat) * (isDimmed ? 0.5 : 1)), color.opacity(0)],
+                colors: [tint.opacity((count == 0 ? 0.15 : 0.45 + 0.45 * heat) * (isDimmed ? 0.6 : 1)), tint.opacity(0)],
                 center: .center, startRadius: 0, endRadius: size / 2
             ))
             .frame(width: size, height: size)
