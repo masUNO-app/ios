@@ -377,11 +377,13 @@ final class GameStore {
         return ReadStamp(session: sessionID, epoch: readEpoch, privacy: privacyRevision, versions: mutationVersions)
     }
 
-    private func accepts(_ stamp: ReadStamp, game id: UUID? = nil) -> Bool {
+    /// `allowingNewerReads` still accepts a game that a later read has already published, as long as
+    /// nothing on this phone changed it since: for bookmark flags, which that later read also carries.
+    private func accepts(_ stamp: ReadStamp, game id: UUID? = nil, allowingNewerReads: Bool = false) -> Bool {
         guard stamp.session == sessionID, stamp.privacy == privacyRevision, !Task.isCancelled else { return false }
         guard let id else { return true }
         return (stamp.versions[id] ?? 0) == (mutationVersions[id] ?? 0)
-            && stamp.epoch >= (publishedEpoch[id] ?? 0)
+            && (allowingNewerReads || stamp.epoch >= (publishedEpoch[id] ?? 0))
             && !activeMembershipWrites.contains(id) && !activeHostingWrites.contains(id)
     }
 
@@ -798,16 +800,21 @@ final class GameStore {
             let onlyLocal = localIDs.subtracting(bookmarked.map(\.id))
             let older = onlyLocal.isEmpty ? [] : try await fetchGameBatch(onlyLocal)
             guard bookmarkSession == session, accepts(snapshot) else { return }
-            for game in bookmarked + older where accepts(snapshot, game: game.id) {
+            for game in bookmarked + older where accepts(snapshot, game: game.id, allowingNewerReads: true) {
                 let unchanged = generations[game.id] == savedGeneration[game.id]
                     && !pending.contains(game.id) && bookmarkTasks[game.id] == nil
-                publish([game], stamp: snapshot, updateBookmarks: unchanged)
+                let current = accepts(snapshot, game: game.id)
+                if current { publish([game], stamp: snapshot, updateBookmarks: unchanged) }
                 guard unchanged else { continue }
-                confirmedBookmarks[game.id] = (game.isBookmarked, game.spotAlert)
+                // A later read already published this plan (the map's, now that full plans stay on
+                // it): its flags are newer than this read's, so they decide. Skipping the plan
+                // instead kept a save removed on another phone.
+                let flags = current ? game : (cache[game.id] ?? game)
+                confirmedBookmarks[game.id] = (flags.isBookmarked, flags.spotAlert)
                 // A missing row in the 14-day query may still be an older bookmark. Only
                 // explicit server flags (including the fallback) confirm remote removals.
-                if !game.isBookmarked { savedIDs.remove(game.id) }
-                if !game.isBookmarked || !game.spotAlert { spotAlertIDs.remove(game.id) }
+                if !flags.isBookmarked { savedIDs.remove(game.id) }
+                if !flags.isBookmarked || !flags.spotAlert { spotAlertIDs.remove(game.id) }
             }
             write(savedIDs, forKey: savedKey)
             write(spotAlertIDs, forKey: spotAlertKey)
