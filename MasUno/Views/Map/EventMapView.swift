@@ -188,6 +188,12 @@ struct EventMapView: View {
             guard let id, let event = store.game(id) else { return }
             viewModel.reveal(event, mapSize: mapSize, area: popupArea, popupWidth: popupWidth)
         }
+        // Bending or flattening the Duo with a popup open (or a popup opened before the fold was
+        // measured) moves it to the new side of the fold.
+        .onChange(of: fold) { _, _ in
+            guard let id = viewModel.selectedID, let event = store.game(id) else { return }
+            viewModel.reveal(event, mapSize: mapSize, area: popupArea, popupWidth: popupWidth)
+        }
         .onChange(of: store.lastCreatedID) { _, id in
             guard let id, let event = store.game(id) else { return }
             show(posted: event)
