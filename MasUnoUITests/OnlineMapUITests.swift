@@ -23,9 +23,12 @@ final class OnlineMapUITests: XCTestCase {
     func testTheModeButtonSwitchesMapsAndIsRemembered() {
         var app = launch(screen: "inperson")
         let button = app.buttons["map-mode-button"]
-        assertHittable(button, "the map-mode button is on the map")
+        // On the open iPhone Duo the bottom toolbar's accessibility frame covers the window, so
+        // XCUITest calls the floating buttons (this one and recenter) not hittable, though a tap
+        // at the button lands on it. Tap where it is, as a person would.
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "the map-mode button is on the map")
         XCTAssertEqual(button.label, "Show online lobbies")
-        button.tap()
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         assertHittable(app.buttons["Mexico, 2 open lobbies"], "the Online view opens on your country")
         XCTAssertEqual(button.label, "Show in-person map")
         app.terminate()
@@ -33,7 +36,7 @@ final class OnlineMapUITests: XCTestCase {
         app = launch(screen: nil)
         defer { app.terminate() }
         assertHittable(app.buttons["Mexico, 2 open lobbies"], "the Online view comes back after a relaunch")
-        app.buttons["map-mode-button"].tap()
+        app.buttons["map-mode-button"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["Mexico, 2 open lobbies"].waitForNonExistence(timeout: 10),
                       "and the button goes back to the in-person map")
     }
