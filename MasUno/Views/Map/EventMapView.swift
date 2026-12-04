@@ -226,8 +226,9 @@ struct EventMapView: View {
             } else {
                 Group {
                     // The popup opens right under the search bar, where the chip is.
+                    // Full plans count too: they're plans nearby, and the point is a map that looks alive.
                     if viewModel.popupID == nil { nearbyChip(frame.filtered) }
-                    if store.isOffline, !frame.open.isEmpty { OfflineBanner() }
+                    if store.isOffline, !frame.all.isEmpty { OfflineBanner() }
                     if showsLocationBanner { locationBanner }
                 }
                 .frame(maxWidth: Theme.columnWidth, alignment: .leading)
@@ -615,7 +616,7 @@ struct EventMapView: View {
             switch store.mapState {
             case .failed:
                 RetryCard { await store.refreshMap() }
-            case .loaded where frame.open.isEmpty:
+            case .loaded where frame.all.isEmpty:
                 EmptyCard(
                     title: "No plans nearby yet",
                     message: store.isGuest

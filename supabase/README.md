@@ -42,6 +42,7 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261204000100_recurring_virtual` | Weekly plans can be online (`is_virtual`, no place) and round nights (`rotation_*`); rows are checked like an app plan when added |
 | `20261204000200_join_info` | Join details (1.0): `private.game_join_info`, `join_info(p_game_id)` for the host and players going, `set_join_info(p_game_id, p_info)` for the host (200 characters, text filter; an edit is a meet-up change) |
 | `20261205000000_online_map` | Online view (1.0): `online_map_places` (countries and cities on the drawing: `us`, `mx`, `chicagoland`, `monterrey`), `universities.country`/`city`; online plans visible to and joinable by every signed-in student in any region (not the demo campus's), with their people; `host_country`/`host_city` on `game_cards`, `university_country`/`university_city` on `my_profile`; online plans also ping `online:games` |
+| `20261206000000_full_plans_on_map` | Full plans stay on the map (docs/FULL_PLANS_AND_JOIN_LOCKOUT.md): `guest_games` no longer leaves out full games; the app's map read stops filtering `spots_left > 0` |
 
 ## Local setup
 

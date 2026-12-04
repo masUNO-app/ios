@@ -31,6 +31,34 @@ struct BookmarkButton: View {
     }
 }
 
+/// "Alert me" on a full plan, where "Count me in" would be: tells you in the app when someone
+/// drops out. On a card, a popup or a list of plans; Event detail has its own, with a caption.
+struct SpotAlertButton: View {
+    @Environment(GameStore.self) private var store
+    @Environment(AppViewModel.self) private var appViewModel
+    var event: Game
+
+    var body: some View {
+        let isOn = store.hasSpotAlert(event.id)
+
+        Button(isOn ? "Spot alert is on" : "Alert me") {
+            // A guest is asked to make an account, as for a bookmark.
+            if store.isGuest {
+                appViewModel.requireAccount(.save)
+            } else {
+                withAnimation(.snappy) { store.toggleSpotAlert(event.id) }
+            }
+        }
+        .pill(isOn ? .secondary : .primary)
+        .sensoryFeedback(.selection, trigger: isOn)
+        .accessibilityLabel(isOn
+            ? String.app("Spot alert is on, \(event.title)")
+            : String.app("Alert me if a spot opens, \(event.title)"))
+        .accessibilityInputLabels(isOn ? [Text("Spot alert is on")] : [Text("Alert me")])
+        .accessibilityHint(isOn ? "Turns the spot alert off" : "Tells you when a spot opens")
+    }
+}
+
 /// The bookmark's glass circle: the icon fills and turns green when saved. Also the practice
 /// round's popup, where it's only a picture.
 struct BookmarkGlyph: View {

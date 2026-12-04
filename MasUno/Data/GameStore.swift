@@ -173,10 +173,11 @@ final class GameStore {
         missingIDs.contains(id) || (cache[id] != nil && game(id) == nil)
     }
 
-    /// Open games on the map, re-checked locally so a game that just filled or ended drops off.
+    /// Games on the map, open and full, re-checked locally so a game that ended or was
+    /// cancelled drops off. Full ones stay, greyed out, so a busy campus doesn't look empty.
     func mapGames(now: Date = .now) -> [Game] {
         mapIDs.compactMap(game).filter { game in
-            !game.isCancelled && !game.hasEnded(now: now) && !game.isFull
+            !game.isCancelled && !game.hasEnded(now: now)
         }
     }
 
@@ -659,7 +660,7 @@ final class GameStore {
                 dirtyAttendees.remove(id)
             }
             for game in fetched where accepts(snapshot, game: game.id) && !mapIDs.contains(game.id)
-                && !game.isCancelled && !game.hasEnded() && !game.isFull {
+                && !game.isCancelled && !game.hasEnded() {
                 mapIDs.insert(game.id, at: 0)
             }
         } catch {

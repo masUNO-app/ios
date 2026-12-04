@@ -1117,12 +1117,13 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         return game
     }
 
-    /// The map's rules: not cancelled, ended or full, starting within 7 days, newest bump first.
+    /// The map's rules: not cancelled or ended, starting within 7 days, newest bump first. Full
+    /// games stay on the map.
     /// - Parameter candidates: The games this reader may see.
     /// - Returns: The ones that belong on the map, in map order.
     private func onTheMap(_ candidates: [Game]) -> [Game] {
         candidates
-            .filter { !$0.isCancelled && !$0.hasEnded(now: now) && !$0.isFull }
+            .filter { !$0.isCancelled && !$0.hasEnded(now: now) }
             .filter { $0.startsAt.timeIntervalSince(now) < GameDraft.postingWindow }
             .sorted { ($0.repostedAt ?? $0.createdAt) > ($1.repostedAt ?? $1.createdAt) }
     }

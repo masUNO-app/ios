@@ -69,10 +69,11 @@ struct MockGameRulesTests {
         )
     }
 
-    @Test func mapHidesCancelledEndedAndFull() async throws {
+    /// Full games stay on the map, greyed out, so a busy campus doesn't look empty.
+    @Test func mapHidesCancelledAndEndedButKeepsFull() async throws {
         let ids = try await backend.fetchMapGames().map(\.id)
         #expect(ids.contains(MockFixtures.GameID.open))
-        #expect(!ids.contains(MockFixtures.GameID.full))
+        #expect(ids.contains(MockFixtures.GameID.full))
         #expect(!ids.contains(MockFixtures.GameID.ended))
         #expect(!ids.contains(MockFixtures.GameID.cancelled))
         #expect(ids.first == MockFixtures.GameID.bumped)

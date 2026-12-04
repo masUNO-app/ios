@@ -32,7 +32,6 @@ struct EventPopup: View {
                     .accessibilityInputLabels([Text("Details")])
             }
             primaryAction
-                .pill(.primary)
         }
         // Guest previews have no names to load.
         .task(id: event.id) {
@@ -57,24 +56,35 @@ struct EventPopup: View {
     private var primaryAction: some View {
         if event.isHostedByMe {
             Button("Edit plan") { appViewModel.presentGameForm(editing: event.id) }
+                .pill(.primary)
         } else if event.isGoing {
             Button("View plan") { appViewModel.path.append(.game(event.id)) }
+                .pill(.primary)
                 .accessibilityLabel(String.app("View plan, \(event.title)"))
                 .accessibilityInputLabels([Text("View plan")])
+        } else if event.isFull {
+            // Full: look and bookmark, or hear when someone drops out. No joining.
+            SpotAlertButton(event: event)
         } else {
             Button("Count me in") { appViewModel.joinAndOpen(event.id, in: store) }
+                .pill(.primary)
                 .accessibilityLabel(String.app("Count me in, \(event.title)"))
                 .accessibilityInputLabels([Text("Count me in")])
         }
     }
 
-    /// VoiceOver actions on the card's summary, for the bookmark and Leave.
+    /// VoiceOver actions on the card's summary, for the bookmark, Leave and a full plan's alert.
     private var shortcuts: [GameCardShortcut] {
         var shortcuts = [GameCardShortcut(name: store.isSaved(event.id) ? String.app("Remove bookmark") : String.app("Bookmark")) {
             BookmarkButton.toggle(event, store: store, appViewModel: appViewModel)
         }]
         if event.isGoing, !event.isHostedByMe {
             shortcuts.append(GameCardShortcut(name: String.app("Leave")) { leaving = event })
+        } else if event.isFull, !event.isGoing, !store.isGuest {
+            let isOn = store.hasSpotAlert(event.id)
+            shortcuts.append(GameCardShortcut(name: isOn ? String.app("Turn off spot alert") : String.app("Alert me if a spot opens")) {
+                withAnimation(.snappy) { store.toggleSpotAlert(event.id) }
+            })
         }
         return shortcuts
     }

@@ -67,6 +67,24 @@ struct FilterSheet: View {
                 .padding(.vertical, 10)
                 .cardSurface(radius: Theme.Radius.field)
 
+                Toggle(isOn: $viewModel.openOnly) {
+                    HStack(spacing: 12) {
+                        IconTile(systemImage: "person.badge.plus", color: Color(.person4).opacity(0.45))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Only open plans")
+                                .font(.rounded(.body))
+                                .foregroundStyle(Theme.ink)
+                            Text("Hide plans that are full")
+                                .font(.rounded(.footnote))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+                .tint(Theme.accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .cardSurface(radius: Theme.Radius.field)
+
                 VStack(spacing: 10) {
                     Button(viewModel.isOnline
                            ? (count == 1 ? "Show 1 lobby" : "Show \(count) lobbies")
@@ -83,6 +101,6 @@ struct FilterSheet: View {
             .padding(.bottom, 12)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .sheetChrome(detents: [.height(560), .large])
+        .sheetChrome(detents: [.height(636), .large])
     }
 }

@@ -171,12 +171,13 @@ struct GameStoreTests {
         try await eventually { backend.gameChangeListenerCount > 0 }
     }
 
-    @Test func aGameFillingOnAnotherPhoneLeavesTheMap() async throws {
+    @Test func aGameFillingOnAnotherPhoneStaysOnTheMapAsFull() async throws {
         let id = MockFixtures.GameID.open
         try await eventually { backend.gameChangeListenerCount > 0 }
         backend.fillGame(id: id)
         backend.announceGameChange([id])
-        try await eventually { !store.mapGames().contains { $0.id == id } }
+        // It stays, full, to bookmark or set a spot alert on.
+        try await eventually { store.mapGames().first { $0.id == id }?.isFull == true }
     }
 
     @Test func aGameWithRoomAgainComesBackToTheMap() async throws {
@@ -184,11 +185,11 @@ struct GameStoreTests {
         try await eventually { backend.gameChangeListenerCount > 0 }
         backend.fillGame(id: id)
         await store.refreshMap()
-        #expect(!store.mapGames().contains { $0.id == id })
+        #expect(store.mapGames().first { $0.id == id }?.isFull == true)
 
         backend.simulateDropOut(id: id)
         backend.announceGameChange([id])
-        try await eventually { store.mapGames().contains { $0.id == id } }
+        try await eventually { store.mapGames().first { $0.id == id }?.isFull == false }
     }
 
     @Test func someoneLeavingUpdatesTheFacesWithTheOpenSpot() async throws {
@@ -214,7 +215,7 @@ struct GameStoreTests {
         await store.loadGame(id)
         await store.refreshMap()
         #expect(store.game(id)?.isFull == true)
-        #expect(!store.mapGames().contains { $0.id == id })
+        #expect(store.mapGames().contains { $0.id == id })
 
         store.toggleSaved(id)
         store.notice = nil
@@ -361,13 +362,13 @@ struct GuestStoreTests {
         #expect(!store.mapGames().isEmpty)
     }
 
-    @Test func guestDetailOfAGameThatFilledIsMissing() async {
+    @Test func guestDetailOfAGameThatFilledStaysAsFull() async {
         await store.loadGuest(campus: MockFixtures.tec)
         let id = MockFixtures.GameID.open
         backend.fillGame(id: id)
         await store.loadGame(id)
-        #expect(store.isMissing(id))
-        #expect(store.game(id) == nil)
+        #expect(!store.isMissing(id))
+        #expect(store.game(id)?.isFull == true)
     }
 
     @Test func signingInLeavesNoNamelessGames() async throws {

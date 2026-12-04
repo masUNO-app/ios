@@ -49,10 +49,11 @@ nonisolated enum OnlineDrawing {
     static let aspect: CGFloat = 140.0 / 360.0
 }
 
-/// Open online lobbies, counted by country and city for the Online view's bubbles.
+/// Online lobbies, open and full, counted by country and city for the Online view's bubbles. The
+/// counts are open lobbies only; a city's list shows the full ones too.
 nonisolated struct OnlineLobbies {
     let places: [OnlineMapPlace]
-    /// Open online plans, already filtered.
+    /// Online plans on the map, open and full, already filtered.
     let games: [Game]
     /// Where to put a lobby whose host campus the server doesn't name (the hidden demo campus,
     /// whose own plans only its accounts see): the viewer's own city and country.
@@ -80,7 +81,7 @@ nonisolated struct OnlineLobbies {
     func country(of game: Game) -> String? { game.hostCountry ?? homeCountry }
     func city(of game: Game) -> String? { game.hostCountry == nil ? homeCity : game.hostCity }
 
-    /// The lobbies in a country or a city.
+    /// The lobbies in a country or a city, open and full.
     func games(in place: OnlineMapPlace) -> [Game] {
         switch place.kind {
         case .country: games.filter { country(of: $0) == place.id }
@@ -88,7 +89,11 @@ nonisolated struct OnlineLobbies {
         }
     }
 
-    func count(in place: OnlineMapPlace) -> Int { games(in: place).count }
+    /// Open lobbies in a country or a city: the bubble's "2 open".
+    func count(in place: OnlineMapPlace) -> Int { games(in: place).count { !$0.isFull } }
+
+    /// Open lobbies everywhere.
+    var openCount: Int { games.count { !$0.isFull } }
 
     /// The busiest place's count among `places`, for scaling the bubbles' heat. At least 1.
     func busiest(_ places: [OnlineMapPlace]) -> Int {

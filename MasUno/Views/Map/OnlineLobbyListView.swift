@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// A city's open online lobbies, from its bubble on the Online view: the usual plan cards, soonest
-/// first. A lobby in another country is tagged "Far away", and joining it asks first.
+/// A city's online lobbies, from its bubble on the Online view: the usual plan cards, soonest
+/// first, full ones last with "Alert me" instead of "Count me in". A lobby in another country is
+/// tagged "Far away", and joining it asks first.
 struct OnlineLobbyListView: View {
     @Environment(GameStore.self) private var store
     @Environment(AppViewModel.self) private var appViewModel
@@ -19,13 +20,14 @@ struct OnlineLobbyListView: View {
             places: store.onlinePlaces, games: mapViewModel.onlineGames(in: store),
             homeCountry: store.campus?.country, homeCity: store.campus?.city
         )
-        let games = lobbies.games(in: city).sorted { $0.startsAt < $1.startsAt }
+        let games = lobbies.games(in: city).sorted { ($0.isFull ? 1 : 0, $0.startsAt) < ($1.isFull ? 1 : 0, $1.startsAt) }
+        let open = games.count { !$0.isFull }
 
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 SheetHeader(
                     title: Text("\(city.displayName) lobbies"),
-                    subtitle: games.isEmpty ? nil : Text(games.count == 1 ? "1 open" : "\(games.count) open")
+                    subtitle: games.isEmpty ? nil : Text(open == 1 ? "1 open" : "\(open) open")
                 ) { dismiss() }
 
                 if games.isEmpty {
@@ -58,7 +60,7 @@ struct OnlineLobbyListView: View {
     private func card(_ event: Game) -> some View {
         GameCard(
             event: event, lineup: store.lineup(for: event),
-            status: event.isGoing ? (event.isHostedByMe ? event.hostingLine : event.goingLine) : event.discoverLine(),
+            status: event.isGoing ? (event.isHostedByMe ? event.hostingLine : event.goingLine) : fullOrDiscoverLine(event),
             time: EventFormat.cardTime(event), onOpen: { open(event) }
         ) {
             if event.isGoing {
@@ -66,6 +68,8 @@ struct OnlineLobbyListView: View {
                     .pill(.primary)
                     .accessibilityLabel(String.app("View plan, \(event.title)"))
                     .accessibilityInputLabels([Text("View plan")])
+            } else if event.isFull {
+                SpotAlertButton(event: event)
             } else {
                 Button("Count me in") {
                     if event.isFarAway(from: store.campus?.country) {
@@ -79,6 +83,12 @@ struct OnlineLobbyListView: View {
                 .accessibilityInputLabels([Text("Count me in")])
             }
         }
+    }
+
+    /// "Full · we'll tell you if a spot opens" once you asked, as in Saved plans.
+    private func fullOrDiscoverLine(_ event: Game) -> String {
+        guard event.isFull, store.hasSpotAlert(event.id) else { return event.discoverLine() }
+        return String.app("Full · we'll tell you if a spot opens")
     }
 
     private func join(_ event: Game) {

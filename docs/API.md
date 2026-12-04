@@ -152,7 +152,7 @@ no chat. Joining, saving, hosting and Who's going need an account. This is the o
 | `reposted_at`, `created_at` | `timestamptz?`, `timestamptz` | `repostedAt`, `createdAt` |
 | `sort_at` | `timestamptz` | `coalesce(reposted_at, created_at)`; rows come newest first |
 
-Rows are the ones `fetchMapGames` reads for a student on that campus: not cancelled, not ended, not full,
+Rows are the ones `fetchMapGames` reads for a student on that campus: not cancelled, not ended (full ones included),
 starting within 7 days. A campus that `university_lookup` doesn't list (the hidden demo campus) or that has
 `signup_enabled` off returns no rows, not an error. No `my_role`, `has_blocked_attendee` or `auto_repost`:
 nothing comes back per viewer.
@@ -219,7 +219,7 @@ How `GameRepository` reads it:
 
 | Method | PostgREST query |
 | --- | --- |
-| `fetchMapGames` | `cancelled_at=is.null&ends_at=gt.<now>&starts_at=lt.<now+7d>&spots_left=gt.0&order=sort_at.desc` |
+| `fetchMapGames` | `cancelled_at=is.null&ends_at=gt.<now>&starts_at=lt.<now+7d>&order=sort_at.desc`. Full games are included since `20261206000000_full_plans_on_map`: the map shows them greyed out, to bookmark or set a spot alert on, not to join. |
 | `fetchMyGames` | `my_role=not.is.null&ends_at=gt.<now-14d>` |
 | `fetchGame` | `id=eq.<id>`; no row means `not_found` |
 | `fetchGames` | `id=in.(<ids>)` |

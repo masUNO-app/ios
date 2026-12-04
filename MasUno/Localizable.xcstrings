@@ -201,6 +201,66 @@
         }
       }
     },
+    "full" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lleno"
+          }
+        }
+      }
+    },
+    "Only open plans" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo planes con lugar"
+          }
+        }
+      }
+    },
+    "Hide plans that are full" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oculta los planes llenos"
+          }
+        }
+      }
+    },
+    "Spot alert is on, %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La alerta de lugares está activada, %@"
+          }
+        }
+      }
+    },
+    "Alert me if a spot opens, %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avísame si se abre un lugar, %@"
+          }
+        }
+      }
+    },
+    "Turn off spot alert" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar la alerta de lugares"
+          }
+        }
+      }
+    },
     "Show online lobbies" : {
       "localizations" : {
         "es" : {

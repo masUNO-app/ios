@@ -126,7 +126,7 @@ struct OnlineMapView: View {
 
     private func header(_ lobbies: OnlineLobbies, home: OnlineMapPlace?) -> some View {
         let country = lobbies.place(model.openCountry)
-        let total = country.map { lobbies.count(in: $0) } ?? lobbies.games.count
+        let total = country.map { lobbies.count(in: $0) } ?? lobbies.openCount
 
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {

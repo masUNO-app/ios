@@ -21,7 +21,6 @@ final class LiveGameRepository: GameRepository {
                 .is("cancelled_at", value: nil)
                 .gt("ends_at", value: ServerTime.string(from: now))
                 .lt("starts_at", value: ServerTime.string(from: now.addingTimeInterval(GameDraft.postingWindow)))
-                .gt("spots_left", value: 0)
                 .order("sort_at", ascending: false)
                 .execute().value
         }

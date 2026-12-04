@@ -122,6 +122,20 @@ struct VirtualPlanTests {
         #expect(lobbies.busiest(lobbies.countries) == 3)
     }
 
+    /// A full lobby is listed in its city but not counted on the bubbles, which say how many
+    /// you can still join.
+    @Test func fullLobbiesAreListedButNotCounted() throws {
+        var games = MockFixtures.world(now: .now, esports: true).games.filter(\.place.isVirtual)
+        let index = try #require(games.firstIndex { $0.id == MockFixtures.GameID.onlineIIT })
+        games[index].goingCount = games[index].capacity
+        let lobbies = OnlineLobbies(places: MockFixtures.onlinePlaces, games: games, homeCountry: "mx", homeCity: "monterrey")
+        let us = try #require(lobbies.place("us")), chicagoland = try #require(lobbies.place("chicagoland"))
+        #expect(lobbies.games(in: chicagoland).count == 2)
+        #expect(lobbies.count(in: chicagoland) == 1)
+        #expect(lobbies.count(in: us) == 1)
+        #expect(lobbies.openCount == games.count - 1)
+    }
+
     /// A lobby from another country is far away; one at home, an in-person plan, or one whose
     /// country isn't known isn't.
     @Test func aLobbyInAnotherCountryIsFarAway() throws {

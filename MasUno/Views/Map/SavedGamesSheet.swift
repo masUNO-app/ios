@@ -73,11 +73,7 @@ struct SavedGamesSheet: View {
                 .accessibilityLabel(String.app("View plan, \(event.title)"))
                 .accessibilityInputLabels([Text("View plan")])
         } else if event.isFull {
-            let isOn = store.hasSpotAlert(event.id)
-            Button(isOn ? "Spot alert is on" : "Alert me") { store.toggleSpotAlert(event.id) }
-                .pill(.primary)
-                .sensoryFeedback(.selection, trigger: isOn)
-                .accessibilityHint(isOn ? "Turns the spot alert off" : "Tells you when a spot opens")
+            SpotAlertButton(event: event)
         } else {
             Button("Count me in") {
                 if event.isFarAway(from: store.campus?.country) {
