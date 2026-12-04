@@ -15,7 +15,8 @@ $$;
 
 -- Every region with an open campus and at least one plan someone can still join: its campuses'
 -- average center and how many such plans there are. Across regions on purpose, since it's only a
--- count; the demo campus is never included.
+-- count. Closed and demo campuses count only for their own people, so a review account zoomed out
+-- still finds its plans, and nobody else sees the demo campus.
 create function public.region_counts()
 returns table (region text, center_lat double precision, center_lng double precision, open_count integer)
 language sql stable security definer set search_path = ''
@@ -23,7 +24,7 @@ as $$
     with regions as (
         select u.region, avg(u.center_lat) as center_lat, avg(u.center_lng) as center_lng
         from public.universities u
-        where u.signup_enabled and not u.is_demo
+        where (u.signup_enabled and not u.is_demo) or u.id in (select private.my_region_campuses())
         group by u.region
     ), open_plans as (
         select u.region, count(*)::integer as open_count
