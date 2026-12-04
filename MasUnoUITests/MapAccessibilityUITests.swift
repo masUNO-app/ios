@@ -126,6 +126,20 @@ final class MapAccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Spot alert is on, Padel at Distrito Tec"].waitForExistence(timeout: 5))
     }
 
+    /// Saving from the popup keeps it open. On iOS 18 a tap in the popup used to read as a tap on
+    /// the empty map and close it.
+    @MainActor
+    func testBookmarkingFromThePopupKeepsItOpen() {
+        let app = launch(screen: "popup")
+        defer { app.terminate() }
+
+        let join = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Count me in")).firstMatch
+        assertHittable(join, "the popup opens")
+        app.buttons["Bookmark"].tap()
+        XCTAssertTrue(app.buttons["Remove bookmark"].waitForExistence(timeout: 5), "the plan is saved")
+        XCTAssertTrue(join.exists, "and the popup stays open")
+    }
+
     /// "Only open plans" takes full plans off the map.
     @MainActor
     func testOnlyOpenPlansHidesFullPins() {

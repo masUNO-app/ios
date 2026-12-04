@@ -58,12 +58,13 @@ final class AccessibilityAuditUITests: XCTestCase {
 
     // Grouped so each test stays short and reports on its own. Add a screen when it's built; never remove one.
     @MainActor static let map = [
-        Screen("map") { $0.buttons["5 plans nearby"] },
+        // Any count: full plans count too since 20261206000000, and the fixtures change.
+        Screen("map") { $0.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "plans nearby")).firstMatch },
         Screen("popup") { $0.buttons["Details, After-work hoops"] },
         Screen("search") { $0.buttons["Clear search"] },
         Screen("filter") { $0.staticTexts["Filter plans"] },
         Screen("saved") { $0.staticTexts["Saved plans"] },
-        Screen("all-games") { $0.staticTexts["5 plans nearby"] },
+        Screen("all-games") { $0.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "plans nearby")).firstMatch },
     ]
     @MainActor static let detail = [
         Screen("detail-open") { $0.buttons["detail-count-me-in"] },
