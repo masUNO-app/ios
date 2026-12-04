@@ -459,7 +459,7 @@ final class EventMapViewModel {
         }
         let id: UUID? = switch UserDefaults.standard.string(forKey: "screen") {
         // `join-locked`: the same, with joining locked for 5 minutes ("Join in 4:59").
-        case "popup", "guest-popup", "join-locked": MockFixtures.GameID.open
+        case "popup", "guest-popup", "join-locked", "leave-warning": MockFixtures.GameID.open
         case "popup-saved": MockFixtures.GameID.lastSpot
         // Auto-repost: the game a player just left, back at the top with "A spot just opened".
         case "popup-bumped": MockFixtures.GameID.bumped

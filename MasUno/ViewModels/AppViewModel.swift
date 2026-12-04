@@ -538,6 +538,11 @@ final class AppViewModel {
             draft.title = "Primer regression game"
             draft.startsAt = .now.addingTimeInterval(7200)
             try? await store.createGame(draft)
+        // Three quick leaves today, then a plan just joined: its popup asks to leave, with the
+        // warning that a 4th would pause joining.
+        case "leave-warning":
+            try? await Task.sleep(for: .seconds(1))
+            await store.join(IDs.open)
         case "join":
             // "Count me in" on the map, once it has settled.
             try? await Task.sleep(for: .seconds(1.5))

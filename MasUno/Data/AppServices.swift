@@ -23,6 +23,9 @@ struct AppServices {
         if UserDefaults.standard.string(forKey: "screen") == "join-locked" {
             for _ in 0..<4 { mock.addJoinStrike() }
         }
+        if UserDefaults.standard.string(forKey: "screen") == "leave-warning" {
+            for _ in 0..<3 { mock.addJoinStrike() }
+        }
         // Everything on `masuno-dev` (Debug's keys in `Config.xcconfig`), unless `-liveAuth NO`. Launch
         // arguments only exist when Xcode launches the app, so a build opened from the home screen
         // has none: live is the default, and `-screen` (design review on fixtures) means mocks.

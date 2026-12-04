@@ -62,7 +62,13 @@ struct CountMeInButton: View {
 
     private func locked(until: Date, now: Date) -> some View {
         let countdown = JoinLockout.countdown(until: until, now: now)
-        return Button(String.app("Join in \(countdown)")) {}
+        return Button {} label: {
+            // One line in a narrow popup (the Duo folded), digits that don't jitter as they count.
+            Text(verbatim: String.app("Join in \(countdown)"))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
             .pill(.primary)
             .disabled(true)
             .accessibilityLabel(String.app("Joining is paused, \(event.title)"))

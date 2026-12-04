@@ -50,6 +50,14 @@ struct EventPopup: View {
             isSummaryFocused = true
         }
         .leaveGameDialog($leaving)
+        #if DEBUG
+        // `-screen leave-warning`: the Leave dialog, once the join has gone through.
+        .task(id: event.isGoing) {
+            guard event.isGoing, UserDefaults.standard.string(forKey: "screen") == "leave-warning" else { return }
+            try? await Task.sleep(for: .seconds(1))
+            leaving = event
+        }
+        #endif
     }
 
     @ViewBuilder
