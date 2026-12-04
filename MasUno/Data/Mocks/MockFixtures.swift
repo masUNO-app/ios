@@ -53,6 +53,15 @@ enum MockFixtures {
     /// Join details the fixtures start with: the round night you're in has a Discord channel.
     static let joinInfo: [UUID: String] = [GameID.roundNight: "Discord: tec-esports, voice channel Lobby 2"]
 
+    /// Region bubbles for regions the mock has no games in.
+    static let otherRegions = [RegionCount(region: "chicagoland", latitude: 41.8668, longitude: -87.6413, openCount: 14)]
+    /// Heat from plans earlier this week, around Distrito Tec and the stadium, already off the map.
+    static let earlierHeat = [
+        HeatCell(latitude: 25.6525, longitude: -100.2875, weight: 4),
+        HeatCell(latitude: 25.6475, longitude: -100.2875, weight: 2),
+        HeatCell(latitude: 25.6575, longitude: -100.2925, weight: 1),
+    ]
+
     enum Places {
         static let basketballCourts = Place(name: MockFixtures.spanishShot("Tec basketball courts", "Canchas de básquet del Tec"), address: "Av. Eugenio Garza Sada 2501 Sur, Tecnológico, Monterrey, N.L.", latitude: 25.6521, longitude: -100.2903)
         static let stadium = Place(name: "Estadio Borregos", address: "Av. Luis Elizondo, Tecnológico, Monterrey, N.L.", latitude: 25.6489, longitude: -100.2868)

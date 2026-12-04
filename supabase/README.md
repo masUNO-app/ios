@@ -41,6 +41,7 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261204000000_regions` | Regions (1.0): `universities.region` (Tec `monterrey`, Illinois Tech `chicagoland`, demo `demo`); seeing, joining, chat, saving, reports and props open to the whole region; profiles visible across the region, the house account everywhere; interest tips region-wide for virtual plans only; live updates on `region:<region>:games` as well as `campus:<id>:games` (0.9); `host_school` on `game_cards`, `region` on `university_lookup`. Guest browsing, the leaderboard and win-back stay per campus |
 | `20261204000100_recurring_virtual` | Weekly plans can be online (`is_virtual`, no place) and round nights (`rotation_*`); rows are checked like an app plan when added |
 | `20261204000200_join_info` | Join details (1.0): `private.game_join_info`, `join_info(p_game_id)` for the host and players going, `set_join_info(p_game_id, p_info)` for the host (200 characters, text filter; an edit is a meet-up change) |
+| `20261205000000_map_layers` | Map layers (1.0 stretch): `region_counts()` (open plans per region, counts only) and `plan_heat()` (this week's plans in your region, in ~500 m cells), behind `app_config.map_layers_enabled` (on) |
 
 ## Local setup
 
@@ -297,6 +298,7 @@ select private.post_recurring_plans();  -- post now instead of waiting for the n
 - Ban: `update public.profiles set banned_at = now() where id = '<user id>';`. Every write RPC then fails with `suspended`, and reads return nothing but the account's own profile, blocks, bookmarks and preferences.
 - Hide a chat message: `update private.chat_messages set deleted_at = now() where id = '<message id>';`. A message report has `message_id` and a copy of the text in `message_body`.
 - Turn chat off everywhere: `update public.app_config set value = 'false' where key = 'chat_enabled';`.
+- Turn the map layers (region bubbles, heat) off: `update public.app_config set value = 'false' where key = 'map_layers_enabled';`. 1.0 then shows pins at every zoom.
 - Add a filtered word: `insert into private.blocked_words (word) values ('<lowercase, no accents>');`.
 
 ## Production secrets

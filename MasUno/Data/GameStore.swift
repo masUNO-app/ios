@@ -56,6 +56,11 @@ final class GameStore {
     /// Join details (party code, Discord) of plans you host or are going to, as last read. Read
     /// when Event detail opens and whenever the plan changes; dropped when you leave.
     private(set) var joinInfoByGame: [UUID: String] = [:]
+    /// Map layers (1.0): region bubbles and this week's heat. Empty for guests, when switched off,
+    /// or on a server without them.
+    private(set) var regionCounts: [RegionCount] = []
+    private(set) var heatCells: [HeatCell] = []
+    @ObservationIgnored private var mapLayersLoadedAt: Date?
     /// Each game's going count when its attendees were last fetched, to spot a stale list.
     @ObservationIgnored private var attendeeCounts: [UUID: Int] = [:]
     @ObservationIgnored private var attendeeDates: [UUID: Date] = [:]
@@ -1210,6 +1215,28 @@ final class GameStore {
 
     // MARK: Join details
 
+    /// How long the map layers are kept before a zoom out reads them again.
+    static let mapLayersMaxAge: TimeInterval = 120
+
+    /// Reads the region bubbles and heat, at most every couple of minutes. They're only a backdrop,
+    /// so a failure keeps the last ones and shows nothing.
+    func loadMapLayers(now: Date = .now) async {
+        guard !isGuest, profile != nil else { return }
+        if let loaded = mapLayersLoadedAt, now.timeIntervalSince(loaded) < Self.mapLayersMaxAge { return }
+        let context = sessionID
+        mapLayersLoadedAt = now
+        do {
+            let newCounts = try await games.regionCounts()
+            let newHeat = try await games.planHeat()
+            guard context == sessionID, !isGuest else { return }
+            regionCounts = newCounts
+            heatCells = newHeat
+        } catch {
+            guard context == sessionID else { return }
+            mapLayersLoadedAt = nil
+        }
+    }
+
     /// Reads a plan's join details, if you host it or are going. Keeps the last ones on failure,
     /// and forgets them once you're not going.
     func loadJoinInfo(_ id: UUID) async {
@@ -1674,6 +1701,9 @@ final class GameStore {
         mapIDs = []
         attendeesByGame = [:]
         joinInfoByGame = [:]
+        regionCounts = []
+        heatCells = []
+        mapLayersLoadedAt = nil
         attendeeCounts = [:]
         activityByGame = [:]
         missingIDs = []

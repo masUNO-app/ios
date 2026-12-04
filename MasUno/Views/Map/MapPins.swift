@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 
 /// Figma "Sports event pin": a teardrop in the sport's color with its emoji, the people going
@@ -161,5 +162,53 @@ struct UserPin: View {
         .shadow(color: Theme.shadow.opacity(0.5), radius: 3, y: 2)
         .allowsHitTesting(false)
         .accessibilityLabel("You")
+    }
+}
+
+/// A region on a zoomed-out map (1.0 map layers): its open plans and its name. Tap to zoom in.
+struct RegionBubble: View {
+    var region: RegionCount
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(verbatim: "\(region.openCount)")
+                    .font(.rounded(size: 17, .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 8)
+                    .frame(minWidth: 34, minHeight: 34)
+                    .background(Theme.groupPin, in: .capsule)
+                Text(verbatim: region.name)
+                    .font(.rounded(.subheadline, .bold))
+                    .foregroundStyle(Theme.ink)
+            }
+            .padding(.leading, 4)
+            .padding(.trailing, 14)
+            .padding(.vertical, 4)
+            .background(Theme.card, in: .capsule)
+            .shadow(color: Theme.shadow, radius: 6, y: 2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: region.label))
+        .accessibilityHint(Text("Zooms in"))
+        .accessibilityIdentifier("region-bubble-\(region.region)")
+    }
+}
+
+/// The heat layer's look: warmer and wider where more plans were posted this week.
+enum HeatStyle {
+    static let color = Color.orange
+
+    /// At least the cell's own size, and a share of the screen's height so a hot spot still reads
+    /// when the city is small.
+    static func radius(_ weight: Int, screenMeters: CLLocationDistance) -> CLLocationDistance {
+        let weight = Double(min(weight, 6))
+        return max(260 + 60 * weight, screenMeters * (0.02 + 0.008 * weight))
+    }
+
+    static func opacity(_ weight: Int) -> Double {
+        min(0.12 + 0.07 * Double(weight), 0.45)
     }
 }

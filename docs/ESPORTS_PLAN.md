@@ -104,7 +104,7 @@ Data only. One `private.master_invites` row per club (`note` = club name, `max_u
 
 ## Cut order
 
-1. Region bubbles and heat layer: **cut now**, mockups for Dec 15.
+1. Region bubbles and heat layer: built behind `app_config.map_layers_enabled` (`20261205000000_map_layers`). Cutting them is setting it to false, with no app change; Arianna's mockups stay as the pitch backup.
 2. The Online toggle in the filter sheet.
 3. The host school on list cards (the popup and detail keep it).
 4. Join details: the host posts the code in the group chat instead. This works because chat is members-only and, after B1, cross-school.

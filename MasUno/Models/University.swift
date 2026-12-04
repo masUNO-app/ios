@@ -47,3 +47,36 @@ nonisolated struct University: Identifiable, Hashable, Codable, Sendable {
         return here.distance(from: CLLocation(latitude: centerLatitude, longitude: centerLongitude)) <= Self.nearbyMeters
     }
 }
+
+/// A region's bubble on a zoomed-out map (`region_counts`, 1.0): how many plans there can still be
+/// joined, at the middle of its campuses. Only a count, never a name or a place.
+nonisolated struct RegionCount: Identifiable, Hashable, Sendable {
+    var region: String
+    var latitude: Double
+    var longitude: Double
+    var openCount: Int
+
+    var id: String { region }
+    var center: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+    /// "chicagoland" → "Chicagoland", "rio-grande" → "Rio Grande".
+    var name: String {
+        region.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+    }
+}
+
+extension RegionCount {
+    /// "Chicagoland · 14 open".
+    var label: String {
+        openCount == 1 ? String.app("\(name) · 1 open") : String.app("\(name) · \(openCount) open")
+    }
+}
+
+/// One cell of the heat layer (`plan_heat`, 1.0): about 500 m across, with how many plans in your
+/// region were posted there this week. Built from plans, never from where people are.
+nonisolated struct HeatCell: Hashable, Sendable {
+    var latitude: Double
+    var longitude: Double
+    var weight: Int
+
+    var center: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+}

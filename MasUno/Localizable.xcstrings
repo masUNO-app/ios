@@ -21,6 +21,26 @@
         }
       }
     },
+    "%@ · %lld open" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %lld abiertos"
+          }
+        }
+      }
+    },
+    "%@ · 1 open" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 1 abierto"
+          }
+        }
+      }
+    },
     "I have an idea" : {
       "localizations" : {
         "es" : {
@@ -403,6 +423,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tú en una cancha, con %1$@ y %2$@"
+          }
+        }
+      }
+    },
+    "Zooms in" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acerca el mapa"
           }
         }
       }

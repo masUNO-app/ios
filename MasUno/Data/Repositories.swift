@@ -65,6 +65,13 @@ protocol GameRepository: AnyObject {
     /// - Returns: What was saved, trimmed, or nil once cleared.
     func setJoinInfo(gameID: UUID, _ info: String?) async throws -> String?
 
+    // Map layers (1.0, `docs/API.md` "Map layers"). Both are empty when switched off on the server.
+
+    /// Every region's count of plans that can still be joined, for bubbles on a zoomed-out map.
+    func regionCounts() async throws -> [RegionCount]
+    /// Where plans in your region were posted this week, in cells about 500 m across.
+    func planHeat() async throws -> [HeatCell]
+
     func createGame(_ draft: GameDraft) async throws -> Game
     func updateGame(id: UUID, _ draft: GameDraft) async throws -> Game
     func cancelGame(id: UUID) async throws -> Game
@@ -108,6 +115,10 @@ extension GameRepository {
     /// A backend without join details: there are never any, and they can't be set.
     func joinInfo(gameID: UUID) async throws -> String? { nil }
     func setJoinInfo(gameID: UUID, _ info: String?) async throws -> String? { throw DomainError.notAllowed }
+
+    /// A backend without map layers: nothing to draw.
+    func regionCounts() async throws -> [RegionCount] { [] }
+    func planHeat() async throws -> [HeatCell] { [] }
 
     /// A backend without round nights.
     func fetchRotation(gameID: UUID) async throws -> RotationPlan {
