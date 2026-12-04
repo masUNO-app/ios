@@ -88,7 +88,9 @@ The version gate runs before sign-in, so these need a read policy for `anon`, no
 
 `university_lookup` is a view used by Find your school: every campus that isn't `is_demo`, open or closed.
 Columns: `id`, `name`, `short_name`, `email_domain`, `sso_provider`, `tenant_id`, `signup_enabled`,
-`center_lat`, `center_lng`, `region` (1.0, `20261204000000_regions`; missing on an older server) → `University`.
+`center_lat`, `center_lng`, `region` (1.0, `20261204000000_regions`; missing on an older server), `country`, `city`
+(1.0, `20261206000200_guest_online`, so a guest's Online view opens on their campus's country; missing on an older
+server) → `University`.
 A null `sso_provider` is a campus that signs in with email codes only, like Illinois Tech; 1.0 lists it (0.9 and
 earlier builds leave it out). A provider the build doesn't know is left out. This is how the launch campus stays data (SPEC §8.10). Closed
 campuses stay listed so their existing accounts can sign back in; the auth hook stops new accounts there.
@@ -97,7 +99,8 @@ With exactly one row where `signup_enabled` is true, onboarding names that campu
 Because views use `security_invoker`, `anon` needs a policy that hides `is_demo` rows and a column-level
 grant limited to these columns, so `student_email_pattern` stays private.
 
-`online_map_places` (1.0, `20261205000000_online_map`; `authenticated` only, not `anon`) is the Online view's drawing:
+`online_map_places` (1.0, `20261205000000_online_map`; readable by `anon` too since `20261206000200_guest_online`) is
+the Online view's drawing:
 `id` (a country's ISO 3166 code in lower case, so the app names it in the reader's language, or a city's id),
 `kind` (`country`, `city`), `parent_id` (a city's country), `name`, `x`, `y` (0 to 1 across and down a flat world
 from 180°W to 180°E and 80°N to 60°S), `span` (a country's: how much of the drawing's width the map shows when it
@@ -136,8 +139,8 @@ name; null uses the kind's) and `min_app_version`; kinds have one too.
 
 Added by `20261113000000_guest_games` (SPEC R7-15). Signed out, people browse the map and game details,
 but names stay with verified students (SPEC §8.8): no host or attendees, no host's note, no meet-up spot,
-no chat. Joining, saving, hosting and Who's going need an account. This is the only game read `anon` has;
-`game_cards`, `games` and `rsvps` stay closed to it.
+no chat. Joining, saving, hosting and Who's going need an account. These two RPCs are the only game reads
+`anon` has; `game_cards`, `games` and `rsvps` stay closed to it.
 
 `guest_games(p_university uuid)` → `GameRepository.fetchGuestGames(campus:)`, as `Game` with `host` set to
 `PersonSummary.hidden`. Callable by `anon` and `authenticated`.
@@ -153,14 +156,22 @@ no chat. Joining, saving, hosting and Who's going need an account. This is the o
 | `reposted_at`, `created_at` | `timestamptz?`, `timestamptz` | `repostedAt`, `createdAt` |
 | `sort_at` | `timestamptz` | `coalesce(reposted_at, created_at)`; rows come newest first |
 
-Rows are the ones `fetchMapGames` reads for a student on that campus: not cancelled, not ended (full ones included),
-starting within 7 days. A campus that `university_lookup` doesn't list (the hidden demo campus) or that has
+Rows are the in-person ones `fetchMapGames` reads for a student on that campus: not cancelled, not ended (full ones
+included), starting within 7 days. Online plans stay out since `20261206000200_guest_online` (before it they came
+back without saying they were online, so a guest saw them as pins at the campus center). A campus that `university_lookup` doesn't list (the hidden demo campus) or that has
 `signup_enabled` off returns no rows, not an error. No `my_role`, `has_blocked_attendee` or `auto_repost`:
 nothing comes back per viewer.
 
 The app only ever calls `guest_games` with a campus from `university_lookup` where `signup_enabled`. With
 one such campus it opens the map on it (no picker); with several it shows **Which campus?** first. Guests
 do not listen on `campus:<id>:games`; they re-read `guest_games` on foreground and pull.
+
+`guest_online_games()` (`20261206000200_guest_online`) → `GameRepository.fetchGuestOnlineGames()`: every open campus's
+online plans (not the demo campus's, nor a closed one's), for a guest's Online view. Same columns, filters and order
+as `guest_games`, plus `is_virtual` (always true), `host_school`, `host_country` and `host_city`, as on `game_cards`.
+Callable by `anon` and `authenticated`. `GameStore` reads it with `guest_games` and puts both on the guest map; if it
+fails, or the server is older and has no such function, the guest just sees no online plans. Joining one asks for an
+account, as for an in-person plan, without the "Join anyway?" far-away question.
 
 ## Views
 

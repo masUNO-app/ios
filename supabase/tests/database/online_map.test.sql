@@ -39,7 +39,7 @@ select is((select count(*)::int from public.universities where region = 'chicago
     'Chicagoland campuses are in Chicagoland');
 
 set local role anon;
-select throws_ok($$ select count(*) from public.online_map_places $$, '42501', null, 'guests can''t read the drawing');
+select ok((select count(*) from public.online_map_places) >= 4, 'guests read the drawing (20261206000200)');
 
 -- Nora hosts an online Valorant plan and a basketball game.
 set local role authenticated;

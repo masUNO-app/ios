@@ -72,7 +72,8 @@ struct OnlineLobbyListView: View {
                 SpotAlertButton(event: event)
             } else {
                 CountMeInButton(event: event) {
-                    if event.isFarAway(from: store.campus?.country) {
+                    // A guest is asked for an account first, so not whether a far-away lobby suits them.
+                    if !store.isGuest, event.isFarAway(from: store.campus?.country) {
                         farAway = event
                     } else {
                         join(event)

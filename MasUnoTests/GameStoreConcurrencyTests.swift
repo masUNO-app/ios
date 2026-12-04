@@ -22,6 +22,7 @@ final class ControlledGames: GameRepository {
     init(_ backend: MockBackend) { self.backend = backend }
     func fetchMapGames() async throws -> [Game] { mapCalls += 1; if let mapRead { return try await mapRead() }; return try await backend.fetchMapGames() }
     func fetchGuestGames(campus: UUID) async throws -> [Game] { try await backend.fetchGuestGames(campus: campus) }
+    func fetchGuestOnlineGames() async throws -> [Game] { try await backend.fetchGuestOnlineGames() }
     func fetchMyGames() async throws -> [Game] { try await backend.fetchMyGames() }
     func fetchGame(id: UUID) async throws -> Game { if let gameRead { return try await gameRead(id) }; return try await backend.fetchGame(id: id) }
     func fetchGames(ids: [UUID]) async throws -> [Game] { batchCalls += 1; if let batchRead { return try await batchRead(ids) }; return try await backend.fetchGames(ids: ids) }

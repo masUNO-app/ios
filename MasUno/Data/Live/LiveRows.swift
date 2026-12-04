@@ -15,9 +15,13 @@ nonisolated struct UniversityRow: Decodable, Sendable {
     let centerLng: Double
     /// Missing on a server from before regions.
     let region: String?
+    /// The campus's country and city on the Online view. Missing on a server before guests could
+    /// browse online plans.
+    let country: String?
+    let city: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, region
+        case id, name, region, country, city
         case shortName = "short_name"
         case emailDomain = "email_domain"
         case ssoProvider = "sso_provider"
@@ -31,11 +35,14 @@ nonisolated struct UniversityRow: Decodable, Sendable {
     var university: University? {
         let provider = ssoProvider.flatMap(SSOProvider.init(rawValue:))
         if ssoProvider != nil, provider == nil { return nil }
-        return University(
+        var university = University(
             id: id, name: name, shortName: shortName, emailDomain: emailDomain,
             centerLatitude: centerLat, centerLongitude: centerLng,
             ssoProvider: provider, signupEnabled: signupEnabled, regionName: region
         )
+        university.country = country
+        university.city = city
+        return university
     }
 }
 
@@ -462,8 +469,9 @@ nonisolated struct GameCardRow: Decodable, Sendable {
     }
 }
 
-/// A row from `guest_games(p_university)`: a `game_cards` row without names, notes, the meet-up
-/// spot or anything per viewer, since a guest has no account.
+/// A row from `guest_games(p_university)` or `guest_online_games()`: a `game_cards` row without
+/// names, notes, the meet-up spot or anything per viewer, since a guest has no account. Only the
+/// online read says it's online and where its host's campus is.
 nonisolated struct GuestGameRow: Decodable, Sendable {
     let id: UUID
     let activitySlug: String
@@ -479,9 +487,17 @@ nonisolated struct GuestGameRow: Decodable, Sendable {
     let lng: Double
     let repostedAt: Date?
     let createdAt: Date
+    let isVirtual: Bool
+    let hostSchool: String?
+    let hostCountry: String?
+    let hostCity: String?
 
     enum CodingKeys: String, CodingKey {
         case id, title, capacity, lat, lng
+        case isVirtual = "is_virtual"
+        case hostSchool = "host_school"
+        case hostCountry = "host_country"
+        case hostCity = "host_city"
         case activitySlug = "activity_slug"
         case startsAt = "starts_at"
         case durationMinutes = "duration_minutes"
@@ -509,18 +525,27 @@ nonisolated struct GuestGameRow: Decodable, Sendable {
         lng = try c.decode(Double.self, forKey: .lng)
         repostedAt = try c.decodeServerTimeIfPresent(forKey: .repostedAt)
         createdAt = try c.decodeServerTime(forKey: .createdAt)
+        isVirtual = try c.decodeIfPresent(Bool.self, forKey: .isVirtual) ?? false
+        hostSchool = try c.decodeIfPresent(String.self, forKey: .hostSchool)
+        hostCountry = try c.decodeIfPresent(String.self, forKey: .hostCountry)
+        hostCity = try c.decodeIfPresent(String.self, forKey: .hostCity)
     }
 
     /// The host is `PersonSummary.hidden`, which is how screens know to leave people out.
     func game(activity: (String) -> Activity) -> Game {
-        Game(
+        var game = Game(
             id: id, host: .hidden, activity: activity(activitySlug), title: title, startsAt: startsAt,
             durationMinutes: durationMinutes, endsAt: endsAt, capacity: capacity, goingCount: goingCount,
-            notes: nil, place: Place(name: placeName, address: placeAddress, latitude: lat, longitude: lng),
+            notes: nil,
+            place: Place(name: placeName, address: placeAddress, latitude: lat, longitude: lng, isVirtual: isVirtual),
             meetPoint: nil, materialChangeAt: nil, cancelledAt: nil,
             autoRepost: false, repostedAt: repostedAt, createdAt: createdAt,
             myRole: nil, myJoinedAt: nil, hasBlockedAttendee: false
         )
+        game.hostSchool = hostSchool
+        game.hostCountry = hostCountry
+        game.hostCity = hostCity
+        return game
     }
 }
 

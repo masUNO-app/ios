@@ -186,10 +186,11 @@ final class GameStore {
         }
     }
 
-    /// Reads the Online view's countries and cities. A failure keeps what the phone had: the view
-    /// just has fewer bubbles until the next refresh.
+    /// Reads the Online view's countries and cities, signed in or browsing as a guest. A failure
+    /// keeps what the phone had: the view just has fewer bubbles until the next refresh.
     func loadOnlinePlaces() async {
-        guard !isGuest, let places = try? await games.fetchOnlineMapPlaces(), !isGuest else { return }
+        let context = sessionID
+        guard let places = try? await games.fetchOnlineMapPlaces(), context == sessionID else { return }
         if places != onlinePlaces { onlinePlaces = places }
     }
 
@@ -482,11 +483,17 @@ final class GameStore {
         // The map first, so games show sooner; the built-in sports stand in until the list arrives.
         await refreshGuestMap()
         await loadActivities()
+        await loadOnlinePlaces()
     }
 
     /// On foreground and pull to refresh.
     func refresh() async {
-        if isGuest { _ = await refreshGuestMap(); return }
+        if isGuest {
+            async let map = refreshGuestMap()
+            async let places: Void = loadOnlinePlaces()
+            _ = await (map, places)
+            return
+        }
         guard profile != nil else { return await load() }
         let context = sessionID
         invalidatePrivacy()
@@ -715,9 +722,10 @@ final class GameStore {
         }
     }
 
-    /// The guest map, with the same loading, failed and offline states as `refreshMap`. A result
-    /// that lands after sign-in, or after switching campus, is dropped so it can't mix nameless
-    /// games into the account's lists.
+    /// The guest map, with the same loading, failed and offline states as `refreshMap`: the
+    /// campus's in-person plans and every open campus's online ones. The online read failing (or
+    /// missing, on a server before it) leaves just the campus's. A result that lands after sign-in,
+    /// or after switching campus, is dropped so it can't mix nameless games into the account's lists.
     /// - Returns: The games now on the guest map, or nil if the fetch failed or was dropped.
     @discardableResult
     private func refreshGuestMap() async -> Set<UUID>? {
@@ -727,7 +735,9 @@ final class GameStore {
         if mapState != .loaded { mapState = .loading }
         do {
             let fetched = try await listReads.value(for: "guest-map") { [games] in
-                try await games.fetchGuestGames(campus: browsing.id)
+                let campusGames = try await games.fetchGuestGames(campus: browsing.id)
+                let online = (try? await games.fetchGuestOnlineGames()) ?? []
+                return campusGames + online
             }
             guard accepts(snapshot), isGuest, campus?.id == browsing.id else { return nil }
             publish(fetched, stamp: snapshot)

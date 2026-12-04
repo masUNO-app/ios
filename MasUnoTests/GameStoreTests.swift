@@ -360,6 +360,21 @@ struct GuestStoreTests {
         #expect(backend.gameChangeListenerCount == 0)
     }
 
+    /// A guest's map also has every open campus's online plans, for the Online view, and its
+    /// countries and cities.
+    @Test func guestMapHasOnlinePlansFromEveryCampus() async {
+        let backend = MockBackend(state: .signedOut(expired: false), esports: true)
+        let store = GameStore(
+            games: backend, profiles: backend, safety: backend, chat: backend, catalog: backend,
+            defaults: UserDefaults(suiteName: "GuestStoreTests.\(UUID().uuidString)")!
+        )
+        await store.loadGuest(campus: MockFixtures.tec)
+        let online = store.mapGames().filter(\.place.isVirtual)
+        #expect(Set(online.compactMap(\.hostCity)).count > 1)
+        #expect(online.allSatisfy { $0.host.isHidden })
+        #expect(!store.onlinePlaces.isEmpty)
+    }
+
     @Test func guestActionsChangeNothingAndAreNotSessionProblems() async throws {
         var reported = false
         store.onSessionProblem = { reported = true }

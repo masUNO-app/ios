@@ -411,8 +411,13 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         guard campus != MockFixtures.demoCampus.id,
               universities.contains(where: { $0.id == campus && $0.signupEnabled })
         else { return [] }
-        // Like the server: a guest browses one campus, so no other city's online lobbies.
-        return onTheMap(games).filter { $0.hostCity == nil || $0.hostCity == MockFixtures.tec.city }.map(Self.asGuest)
+        // Like the server: the campus's in-person plans; online ones come from the online read.
+        return onTheMap(games).filter { !$0.place.isVirtual }.map(Self.asGuest)
+    }
+
+    func fetchGuestOnlineGames() async throws -> [Game] {
+        try await begin()
+        return onTheMap(games).filter(\.place.isVirtual).map(Self.asGuest)
     }
 
     func fetchOnlineMapPlaces() async throws -> [OnlineMapPlace] {

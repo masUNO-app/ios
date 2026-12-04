@@ -291,6 +291,18 @@ struct MockSafetyTests {
         #expect(try await backend.fetchGuestGames(campus: MockFixtures.otherCampus.id).isEmpty)
     }
 
+    /// Signed out, a campus's map has its in-person plans; online ones, from every campus, come from
+    /// `guest_online_games`, nameless too.
+    @Test func guestsBrowseOnlinePlansApart() async throws {
+        let backend = MockBackend(state: .signedOut(expired: false), esports: true)
+        let campus = try await backend.fetchGuestGames(campus: MockFixtures.tec.id)
+        let online = try await backend.fetchGuestOnlineGames()
+        #expect(!campus.contains { $0.place.isVirtual })
+        #expect(!online.isEmpty)
+        #expect(online.allSatisfy { $0.place.isVirtual && $0.host.isHidden && $0.notes == nil })
+        #expect(Set(online.compactMap(\.hostCity)).count > 1)
+    }
+
     @Test func cannotBlockYourself() async throws {
         await #expect(throws: DomainError.invalidInput) { try await backend.block(userID: backend.me.id) }
     }
@@ -1507,6 +1519,33 @@ struct LiveGameContractTests {
         #expect(game.repostedAt == nil)
         #expect(game.createdAt == ServerTime.date(from: "2026-11-09T06:15:00.5Z"))
         #expect(game.status(now: game.startsAt.addingTimeInterval(-60)) == .open)
+    }
+
+    /// A `guest_online_games` row also says it's online and where its host's campus is.
+    @Test func guestOnlineRowIsOnlineWithItsHostsPlace() throws {
+        let row: GuestGameRow = try decode("""
+        {"id":"6f1c2a9e-2f7b-4a59-9d3e-1d2c3b4a5f61","activity_slug":"valorant","title":"Need a 5th",
+         "starts_at":"2026-11-10T23:30:00+00:00","duration_minutes":60,"ends_at":"2026-11-11T00:30:00+00:00",
+         "capacity":5,"going_count":4,"spots_left":1,"place_name":"Virtual","place_address":"Online",
+         "lat":41.83,"lng":-87.62,"reposted_at":null,"created_at":"2026-11-09T06:15:00+00:00",
+         "sort_at":"2026-11-09T06:15:00+00:00","is_virtual":true,"host_school":"IIT",
+         "host_country":"us","host_city":"chicagoland"}
+        """)
+        let game = row.game(activity: catalog.activity(slug:))
+        #expect(game.place.isVirtual)
+        #expect(game.hidesPeople)
+        #expect(game.hostSchool == "IIT")
+        #expect(game.hostCountry == "us" && game.hostCity == "chicagoland")
+    }
+
+    @Test func universityRowReadsItsPlaceOnTheDrawing() throws {
+        let row: UniversityRow = try decode("""
+        {"id":"6f1c2a9e-2f7b-4a59-9d3e-1d2c3b4a5f62","name":"Illinois Tech","short_name":"IIT",
+         "email_domain":"hawk.illinoistech.edu","sso_provider":null,"signup_enabled":true,
+         "center_lat":41.83,"center_lng":-87.62,"region":"chicagoland","country":"us","city":"chicagoland"}
+        """)
+        #expect(row.university?.country == "us")
+        #expect(row.university?.city == "chicagoland")
     }
 
     @Test func guestGamesParamsNameTheCampus() throws {

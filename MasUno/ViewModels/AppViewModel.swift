@@ -464,7 +464,7 @@ final class AppViewModel {
         typealias IDs = MockFixtures.GameID
         let screen = UserDefaults.standard.string(forKey: "screen") ?? ""
         switch screen {
-        case "guest", "guest-popup", "guest-detail", "guest-prompt":
+        case "guest", "guest-popup", "guest-detail", "guest-prompt", "guest-online":
             await browseAsGuest(campus: launchCampus ?? MockFixtures.tec, store: store)
             if screen == "guest-detail" { path = [.game(IDs.open)] }
             if screen == "guest-prompt" { requireAccount(.join) }

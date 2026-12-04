@@ -22,6 +22,9 @@ protocol GameRepository: AnyObject {
     /// notes or meet-up spot, and `host` is `PersonSummary.hidden`. Works signed out. Empty for the
     /// demo campus or one closed to sign-ups.
     func fetchGuestGames(campus: UUID) async throws -> [Game]
+    /// Every open campus's online plans, the same way: no names. Works signed out. The default
+    /// below is for backends without it.
+    func fetchGuestOnlineGames() async throws -> [Game]
     /// Everything you host or joined that hasn't been over for more than 14 days.
     /// `GameStore` splits it into Going, Hosting and Past.
     func fetchMyGames() async throws -> [Game]
@@ -111,6 +114,7 @@ extension GameRepository {
     /// A backend without join details: there are never any, and they can't be set.
     func joinInfo(gameID: UUID) async throws -> String? { nil }
     func fetchOnlineMapPlaces() async throws -> [OnlineMapPlace] { [] }
+    func fetchGuestOnlineGames() async throws -> [Game] { [] }
     func setJoinInfo(gameID: UUID, _ info: String?) async throws -> String? { throw DomainError.notAllowed }
 
     /// A backend without round nights.

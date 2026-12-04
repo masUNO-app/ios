@@ -89,7 +89,7 @@ struct EventMapView: View {
         .overlay(alignment: .bottomLeading) {
             if !usesVerticalBar, !isSearching {
                 locationButton
-                if !store.isGuest { mapModeButton }
+                mapModeButton
             }
         }
         .toolbar { mapActions }
@@ -124,7 +124,7 @@ struct EventMapView: View {
             // A design-review screen opens on the real map, unless it's an Online one, so a test
             // never inherits the map an earlier one left.
             if let screen = UserDefaults.standard.string(forKey: "screen") {
-                viewModel.mapMode = screen.hasPrefix("online") ? .online : .inPerson
+                viewModel.mapMode = screen.hasPrefix("online") || screen == "guest-online" ? .online : .inPerson
             }
             switch UserDefaults.standard.string(forKey: "screen") {
             case "saved": showsSaved = true
@@ -252,9 +252,9 @@ struct EventMapView: View {
         }
     }
 
-    /// The Online view is for students: a guest browses one campus's in-person plans.
+    /// The Online view. Guests see it too, without names: joining asks them for an account.
     private var showsOnline: Bool {
-        viewModel.isOnline && !store.isGuest
+        viewModel.isOnline
     }
 
     /// Your country on the Online view; the first on the drawing before the server says which.
@@ -862,11 +862,9 @@ struct EventMapView: View {
             // One glass group. Plain buttons: the bar draws the glass, so a glass button
             // style (or the native `MapUserLocationButton`) would nest a pill inside it.
             ToolbarItemGroup(placement: .bottomBar) {
-                if !store.isGuest {
-                    Button(mapModeLabel, systemImage: mapModeSymbol) { toggleMapMode() }
-                        .tint(Theme.ink)
-                        .accessibilityIdentifier("map-mode-button")
-                }
+                Button(mapModeLabel, systemImage: mapModeSymbol) { toggleMapMode() }
+                    .tint(Theme.ink)
+                    .accessibilityIdentifier("map-mode-button")
                 Button("Show my location", systemImage: "location") { recenter() }
                     .tint(Theme.ink)
                 filterButton

@@ -82,4 +82,31 @@ final class OnlineMapUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail-open-chat"].waitForExistence(timeout: 20), "joins right away")
         XCTAssertFalse(app.staticTexts["Join anyway?"].exists)
     }
+
+    /// Signed out, the Online view has every campus's lobbies, and joining one asks for an account
+    /// (not whether a far-away lobby suits you).
+    @MainActor
+    func testAGuestBrowsesLobbiesAndIsAskedForAnAccount() {
+        let app = launch(screen: "guest")
+        defer { app.terminate() }
+
+        let button = app.buttons["map-mode-button"]
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "a guest has the map-mode button")
+        if button.label == "Show online lobbies" {
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        let usa = app.buttons["United States, 2 open lobbies"]
+        assertHittable(usa, "the Online view shows another country's lobbies")
+        usa.tap()
+        let chicagoland = app.buttons["Chicagoland, 2 open lobbies"]
+        assertHittable(chicagoland, "and its cities")
+        chicagoland.tap()
+
+        let join = app.buttons["Count me in, Need a 5th, Valorant"]
+        assertHittable(join, "a city lists its lobbies")
+        join.tap()
+        XCTAssertTrue(app.staticTexts["Join with a student account"].waitForExistence(timeout: 10),
+                      "joining asks for an account")
+        XCTAssertFalse(app.staticTexts["Join anyway?"].exists)
+    }
 }

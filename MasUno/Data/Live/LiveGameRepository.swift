@@ -36,6 +36,16 @@ final class LiveGameRepository: GameRepository {
         }
     }
 
+    /// `guest_online_games` runs as the anon role too. A server before it (prod until the merge)
+    /// answers that there's no such function; then a guest just has no online plans.
+    func fetchGuestOnlineGames() async throws -> [Game] {
+        try await liveRequest {
+            let rows: [GuestGameRow] = try await client.rpc("guest_online_games").execute().value
+            await activities.loadIfNeeded()
+            return rows.map { $0.game(activity: activities.activity(slug:)) }
+        }
+    }
+
     func fetchMyGames() async throws -> [Game] {
         let cutoff = Date.now.addingTimeInterval(-14 * 24 * 3600)
         return try await games {
