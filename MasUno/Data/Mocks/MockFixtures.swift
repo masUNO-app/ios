@@ -80,7 +80,7 @@ enum MockFixtures {
         static let arena = Place(name: "Arena Borregos", address: "Av. Junco de la Vega, Tecnológico, Monterrey, N.L.", latitude: 25.6531, longitude: -100.2925)
         static let tennisCourts = Place(name: MockFixtures.spanishShot("Tec tennis courts", "Canchas de tenis del Tec"), address: "Av. Eugenio Garza Sada 2501 Sur, Tecnológico, Monterrey, N.L.", latitude: 25.6502, longitude: -100.2918)
         static let park = Place(name: "Parque Distrito Tec", address: "Calle Profr. Moisés Sáenz, Tecnológico, Monterrey, N.L.", latitude: 25.6553, longitude: -100.2889)
-        static let gameRoom = Place(name: "Tec game room", address: "Centro Estudiantil, Tecnológico, Monterrey, N.L.", latitude: 25.6510, longitude: -100.2899)
+        static let gameRoom = Place(name: spanishShot("Tec game room", "Sala de videojuegos Tec"), address: "Centro Estudiantil, Tecnológico, Monterrey, N.L.", latitude: 25.6510, longitude: -100.2899)
         static let sportsCenter = Place(name: "Centro Deportivo Tec", address: "Av. Fernando García Roel, Tecnológico, Monterrey, N.L.", latitude: 25.6475, longitude: -100.2905)
     }
 
@@ -239,9 +239,10 @@ enum MockFixtures {
                 roster: p + [me.summary], place: Places.gameRoom, meetPoint: "Stations are numbered on the screens",
                 notes: "Three rounds, new squad each time. PCs are set up, bring your own headset if you like.",
                 rotation: .standard)
-            add(GameID.roundNightOpen, "CS:GO round robin", "csgo", minutes: 49 * 60, capacity: 16,
+            add(GameID.roundNightOpen, spanishShot("CS:GO round robin", "Rotaciones de CS:GO"), "csgo",
+                minutes: pick(49 * 60, shot: at(2, 19)), capacity: 16,
                 roster: [p[11], p[12], p[13], p[14], alex, diego, nina, p[4], p[5]], place: Places.gameRoom,
-                notes: "Four short rounds. First time? Perfect.",
+                notes: spanishShot("Four short rounds. First time? Perfect.", "Cuatro rondas cortas. ¿Primera vez? Perfecto."),
                 rotation: Rotation(rounds: 4, roundMinutes: 30, breakMinutes: 10, groupSize: 4))
             add(GameID.roundNightEnded, "Valorant night", "valorant", minutes: -26 * 60, capacity: 10,
                 roster: [p[2], me.summary, p[3], p[7], p[8], p[9], p[10], priya, sam, p[1]], place: Places.gameRoom,
@@ -249,17 +250,20 @@ enum MockFixtures {
             // Ended an hour ago: props are open (`MockBackend.propsToGive`).
             add(GameID.justEnded, "Sunday 7v7 pickup", "soccer", minutes: -150, duration: 90, capacity: 10,
                 roster: [maya, me.summary, alex, diego, nina, sam, priya, ricardo], place: Places.stadium)
-            // The Online view: two lobbies at home in Monterrey, two in Chicagoland.
-            add(GameID.onlineTec, "Need a 5th for ranked", "valorant", minutes: 90, capacity: 5,
+            // The Online view: two lobbies at home in Monterrey, two in Chicagoland. Screenshots put them
+            // in the evening; the Chicagoland ones stay in English, as students there would write them.
+            add(GameID.onlineTec, spanishShot("Need a 5th for ranked", "Nos falta 1 para ranked"), "valorant",
+                minutes: pick(90, shot: at(0, 18)), capacity: 5,
                 roster: [p[0], p[1], p[2]], place: .virtual(at: tec.center),
-                notes: "Gold and up. Comms on Discord.", campus: tec)
-            add(GameID.onlineTecLater, "Rocket League 3s, any rank", "rocketleague", minutes: 26 * 60, capacity: 6,
+                notes: spanishShot("Gold and up. Comms on Discord.", "Oro para arriba. Hablamos por Discord."), campus: tec)
+            add(GameID.onlineTecLater, spanishShot("Rocket League 3s, any rank", "Rocket League 3v3, cualquier rango"), "rocketleague",
+                minutes: pick(26 * 60, shot: at(1, 17)), capacity: 6,
                 roster: [p[5]], place: .virtual(at: tec.center), campus: tec)
             let iitRoster = iitPlayers
-            add(GameID.onlineIIT, "Need a 5th, Valorant", "valorant", minutes: 4 * 60, capacity: 5,
+            add(GameID.onlineIIT, "Need a 5th, Valorant", "valorant", minutes: pick(4 * 60, shot: at(0, 19)), capacity: 5,
                 roster: [iitRoster[0], iitRoster[1], iitRoster[2], iitRoster[3]], place: .virtual(at: iit.center),
                 notes: "Unrated, chill. Mic preferred.", campus: iit)
-            add(GameID.onlineIITLater, "Smash online friendlies", "smash", minutes: 28 * 60, capacity: 8,
+            add(GameID.onlineIITLater, "Smash online friendlies", "smash", minutes: pick(28 * 60, shot: at(1, 20)), capacity: 8,
                 roster: [iitRoster[4], iitRoster[1]], place: .virtual(at: iit.center), campus: iit)
         }
 
