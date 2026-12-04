@@ -1322,6 +1322,31 @@ struct LiveGameContractTests {
         #expect((try decode(card) as GameCardRow).hostSchool == nil)
     }
 
+    @Test func aCardSaysWhereItsHostIsOnTheOnlineView() throws {
+        let row: GameCardRow = try decode(card.replacingOccurrences(
+            of: "\"has_blocked_attendee\":false",
+            with: "\"has_blocked_attendee\":false,\"host_country\":\"us\",\"host_city\":\"chicagoland\""
+        ))
+        let game = row.game(activity: catalog.activity(slug:))
+        #expect(game.hostCountry == "us" && game.hostCity == "chicagoland")
+        // A server from before the Online view sends neither.
+        let old = (try decode(card) as GameCardRow).game(activity: catalog.activity(slug:))
+        #expect(old.hostCountry == nil && old.hostCity == nil)
+    }
+
+    @Test func onlineMapPlacesDecode() throws {
+        let rows: [OnlineMapPlaceRow] = try decode("""
+        [{"id":"us","kind":"country","parent_id":null,"name":"United States","x":0.2264,"y":0.2893,"span":0.18},
+         {"id":"chicagoland","kind":"city","parent_id":"us","name":"Chicagoland","x":0.2566,"y":0.2723,"span":null},
+         {"id":"mars","kind":"planet","parent_id":null,"name":"Mars","x":0.5,"y":0.5,"span":0.1}]
+        """)
+        let places = rows.compactMap(\.place)
+        // A kind this build doesn't know is left out.
+        #expect(places.map(\.id) == ["us", "chicagoland"])
+        #expect(places[0].kind == .country && places[0].span == 0.18 && places[0].flag == "🇺🇸")
+        #expect(places[1].parentID == "us" && places[1].flag.isEmpty)
+    }
+
     @Test func clearingJoinDetailsSendsNull() throws {
         let id = UUID()
         let blank = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SetJoinInfoParams(gameID: id, info: "  "))) as? [String: Any]

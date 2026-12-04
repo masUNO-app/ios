@@ -1,5 +1,6 @@
 -- Regions (20261204000000): students in the same region see, join, chat in and report each other's
--- plans and see each other's names; nothing crosses regions; the house account is seen everywhere;
+-- plans and see each other's names; in-person plans don't cross regions (online ones do since
+-- 20261205000000_online_map); the house account is seen everywhere;
 -- interest tips cross campuses only for virtual plans; live updates have a region topic.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -68,19 +69,19 @@ select lives_ok($$ select public.report('22000000-0000-4000-8000-000000000011', 
 select is((select count(*)::int from public.profiles where id = '22000000-0000-4000-8000-000000000011'), 1,
     'sees the host''s profile');
 
--- Fede, in another region, sees none of it.
+-- Fede, in another region, sees none of the in-person plan or its people (online plans: online_map).
 select pg_temp.act_as('22000000-0000-4000-8000-000000000014');
-select is((select count(*)::int from public.game_cards where id in (select id from plans)), 0,
-    'another region sees nothing');
-select throws_ok($$ select public.join_game((select id from plans where name = 'online')) $$,
+select is((select count(*)::int from public.game_cards where id = (select id from plans where name = 'courts')), 0,
+    'another region doesn''t see an in-person plan');
+select throws_ok($$ select public.join_game((select id from plans where name = 'courts')) $$,
     'P0001', 'not_found', 'and can''t join');
-select throws_ok($$ select public.send_message((select id from plans where name = 'online'), 'Hola', gen_random_uuid()) $$,
+select throws_ok($$ select public.send_message((select id from plans where name = 'courts'), 'Hola', gen_random_uuid()) $$,
     'P0001', null, 'or chat');
-select throws_ok($$ select public.report('22000000-0000-4000-8000-000000000011', null, 'spam', null) $$,
+select throws_ok($$ select public.report('22000000-0000-4000-8000-000000000013', null, 'spam', null) $$,
     'P0001', 'invalid_input', 'or report its people');
-select is((select count(*)::int from public.profiles where id = '22000000-0000-4000-8000-000000000011'), 0,
+select is((select count(*)::int from public.profiles where id = '22000000-0000-4000-8000-000000000013'), 0,
     'or see their profiles');
-select is((select count(*)::int from public.game_attendees where event_id = (select id from plans where name = 'online')), 0,
+select is((select count(*)::int from public.game_attendees where event_id = (select id from plans where name = 'courts')), 0,
     'or who''s going');
 select is((select count(*)::int from public.profiles where id = '5e000000-0000-4000-8000-000000000001'), 1,
     'everyone sees the house account');

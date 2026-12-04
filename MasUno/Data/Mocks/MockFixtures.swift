@@ -7,7 +7,8 @@ enum MockFixtures {
     static let tec = University(
         id: UUID(uuidString: "00000000-0000-0000-0000-00000000B001")!,
         name: "Tec de Monterrey", shortName: "Tec", emailDomain: "tec.mx",
-        centerLatitude: 25.6514, centerLongitude: -100.2895, ssoProvider: .azure
+        centerLatitude: 25.6514, centerLongitude: -100.2895, ssoProvider: .azure,
+        regionName: "monterrey", country: "mx", city: "monterrey"
     )
     /// Any other campus, to prove nothing is tied to Tec.
     static let otherCampus = University(
@@ -19,8 +20,23 @@ enum MockFixtures {
     static let demoCampus = University(
         id: UUID(uuidString: "00000000-0000-0000-0000-00000000B003")!,
         name: "masUNO Demo", shortName: "Demo", emailDomain: "demo.masuno.invalid",
-        centerLatitude: 25.6600, centerLongitude: -100.3000
+        centerLatitude: 25.6600, centerLongitude: -100.3000,
+        regionName: "demo", country: "mx", city: "monterrey"
     )
+    /// Illinois Tech, in Chicagoland: hosts the online lobbies in the United States.
+    static let iit = University(
+        id: UUID(uuidString: "00000000-0000-0000-0000-00000000B004")!,
+        name: "Illinois Institute of Technology", shortName: "Illinois Tech", emailDomain: "hawk.illinoistech.edu",
+        centerLatitude: 41.8349, centerLongitude: -87.6270,
+        regionName: "chicagoland", country: "us", city: "chicagoland"
+    )
+    /// The Online view's drawing, as `20261205000000_online_map` seeds it.
+    static let onlinePlaces = [
+        OnlineMapPlace(id: "us", kind: .country, name: "United States", x: 0.2264, y: 0.2893, span: 0.18),
+        OnlineMapPlace(id: "mx", kind: .country, name: "Mexico", x: 0.2153, y: 0.4036, span: 0.10),
+        OnlineMapPlace(id: "chicagoland", kind: .city, parentID: "us", name: "Chicagoland", x: 0.2566, y: 0.2723),
+        OnlineMapPlace(id: "monterrey", kind: .city, parentID: "mx", name: "Monterrey", x: 0.2214, y: 0.3881),
+    ]
     static let reviewEmail = "official.masuno.app+review1@gmail.com"
     static let reviewPassword = "review-password"
     /// The code every mock sign-up and reset email carries (N39).
@@ -48,6 +64,11 @@ enum MockFixtures {
         static let roundNightEnded = UUID(uuidString: "00000000-0000-0000-0000-00000000E003")!
         /// Unless `-esports NO`: a plan that ended an hour ago, so props are open.
         static let justEnded = UUID(uuidString: "00000000-0000-0000-0000-00000000A009")!
+        /// Unless `-esports NO`: online lobbies at Tec and at Illinois Tech, for the Online view.
+        static let onlineTec = UUID(uuidString: "00000000-0000-0000-0000-00000000E101")!
+        static let onlineTecLater = UUID(uuidString: "00000000-0000-0000-0000-00000000E102")!
+        static let onlineIIT = UUID(uuidString: "00000000-0000-0000-0000-00000000E103")!
+        static let onlineIITLater = UUID(uuidString: "00000000-0000-0000-0000-00000000E104")!
     }
 
     /// Join details the fixtures start with: the round night you're in has a Discord channel.
@@ -97,6 +118,10 @@ enum MockFixtures {
         ("Mariana", "T"), ("Emiliano", "C"), ("Sara", "B"), ("Joaquín", "F"), ("Isabela", "D"),
     ].enumerated().map { index, name in person(31 + index, name.0, name.1, 2026 + index % 4) }
 
+    /// Illinois Tech students, who host and join the lobbies in Chicagoland.
+    static let iitPlayers = [("Jordan", "K"), ("Priyanka", "R"), ("Marcus", "D"), ("Elena", "V"), ("Tyler", "B")]
+        .enumerated().map { index, name in person(61 + index, name.0, name.1, 2026 + index % 4) }
+
     /// The fixture's value, or `shot` under `-screenshots YES`.
     private static func pick<Value>(_ fixture: Value, shot: Value) -> Value {
         isScreenshotWorld ? shot : fixture
@@ -143,7 +168,7 @@ enum MockFixtures {
             _ id: UUID, _ title: String, _ slug: String, minutes: Double, duration: Int = 60,
             capacity: Int, roster: [PersonSummary], place: Place, meetPoint: String? = nil,
             notes: String? = nil, cancelled: Bool = false, repostedMinutesAgo: Double? = nil,
-            rotation: Rotation? = nil
+            rotation: Rotation? = nil, campus: University? = nil
         ) {
             let duration = rotation?.totalMinutes ?? duration
             let start = now.addingTimeInterval(minutes * 60)
@@ -158,7 +183,8 @@ enum MockFixtures {
                 meetPoint: meetPoint, cancelledAt: cancelled ? now.addingTimeInterval(-600) : nil,
                 autoRepost: true, repostedAt: repostedMinutesAgo.map { now.addingTimeInterval(-$0 * 60) },
                 createdAt: now.addingTimeInterval(-6 * 3600), myRole: myRole,
-                myJoinedAt: myRole == nil ? nil : joined, hasBlockedAttendee: false, rotation: rotation
+                myJoinedAt: myRole == nil ? nil : joined, hasBlockedAttendee: false, rotation: rotation,
+                hostSchool: campus?.shortName, hostCountry: campus?.country, hostCity: campus?.city
             ))
             attendees[id] = roster.enumerated().map { index, person in
                 var person = person
@@ -223,6 +249,18 @@ enum MockFixtures {
             // Ended an hour ago: props are open (`MockBackend.propsToGive`).
             add(GameID.justEnded, "Sunday 7v7 pickup", "soccer", minutes: -150, duration: 90, capacity: 10,
                 roster: [maya, me.summary, alex, diego, nina, sam, priya, ricardo], place: Places.stadium)
+            // The Online view: two lobbies at home in Monterrey, two in Chicagoland.
+            add(GameID.onlineTec, "Need a 5th for ranked", "valorant", minutes: 90, capacity: 5,
+                roster: [p[0], p[1], p[2]], place: .virtual(at: tec.center),
+                notes: "Gold and up. Comms on Discord.", campus: tec)
+            add(GameID.onlineTecLater, "Rocket League 3s, any rank", "rocketleague", minutes: 26 * 60, capacity: 6,
+                roster: [p[5]], place: .virtual(at: tec.center), campus: tec)
+            let iitRoster = iitPlayers
+            add(GameID.onlineIIT, "Need a 5th, Valorant", "valorant", minutes: 4 * 60, capacity: 5,
+                roster: [iitRoster[0], iitRoster[1], iitRoster[2], iitRoster[3]], place: .virtual(at: iit.center),
+                notes: "Unrated, chill. Mic preferred.", campus: iit)
+            add(GameID.onlineIITLater, "Smash online friendlies", "smash", minutes: 28 * 60, capacity: 8,
+                roster: [iitRoster[4], iitRoster[1]], place: .virtual(at: iit.center), campus: iit)
         }
 
         // `-mockGames 150`: copies of the upcoming games you're not in, spread around campus, so pins,
@@ -278,7 +316,7 @@ enum MockFixtures {
             say(GameID.roundNight, esportsPlayers[0], "Round 2 groups are up! Check your station number.", minutesAgo: 6)
         }
 
-        let people = Dictionary(uniqueKeysWithValues: (all + (esports ? esportsPlayers : [])).map { ($0.id, $0) })
+        let people = Dictionary(uniqueKeysWithValues: (all + (esports ? esportsPlayers + iitPlayers : [])).map { ($0.id, $0) })
         return World(me: me, games: games, attendees: attendees, people: people, messages: messages, invites: invites)
     }
 }

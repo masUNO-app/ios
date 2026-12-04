@@ -191,16 +191,6 @@
         }
       }
     },
-    "Online" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En línea"
-          }
-        }
-      }
-    },
     "Online · %@" : {
       "localizations" : {
         "es" : {
@@ -211,12 +201,282 @@
         }
       }
     },
-    "Only plans played online" : {
+    "Show online lobbies" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solo planes que se juegan en línea"
+            "value" : "Mostrar partidas en línea"
+          }
+        }
+      }
+    },
+    "Show in-person map" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar mapa presencial"
+          }
+        }
+      }
+    },
+    "Online lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partidas en línea"
+          }
+        }
+      }
+    },
+    "%lld open · Pick a country" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld abiertas · Elige un país"
+          }
+        }
+      }
+    },
+    "%lld open · Pick a city" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld abiertas · Elige una ciudad"
+          }
+        }
+      }
+    },
+    "World" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mundo"
+          }
+        }
+      }
+    },
+    "Shows every country" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra todos los países"
+          }
+        }
+      }
+    },
+    "Couldn't load lobbies." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron cargar las partidas."
+          }
+        }
+      }
+    },
+    "No online lobbies yet" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay partidas en línea"
+          }
+        }
+      }
+    },
+    "Host one and players near you can find it here." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organiza una y los jugadores cerca de ti la encontrarán aquí."
+          }
+        }
+      }
+    },
+    "Host one" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organizar una"
+          }
+        }
+      }
+    },
+    "Shows its cities" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra sus ciudades"
+          }
+        }
+      }
+    },
+    "Lists its lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra sus partidas"
+          }
+        }
+      }
+    },
+    "None open" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna abierta"
+          }
+        }
+      }
+    },
+    "%lld open" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld abiertas"
+          }
+        }
+      }
+    },
+    "1 open" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 abierta"
+          }
+        }
+      }
+    },
+    "no open lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ninguna partida abierta"
+          }
+        }
+      }
+    },
+    "1 open lobby" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 partida abierta"
+          }
+        }
+      }
+    },
+    "%lld open lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld partidas abiertas"
+          }
+        }
+      }
+    },
+    "%@ lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partidas en %@"
+          }
+        }
+      }
+    },
+    "No open lobbies in %@ yet" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay partidas abiertas en %@"
+          }
+        }
+      }
+    },
+    "Join anyway?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Unirte de todos modos?"
+          }
+        }
+      }
+    },
+    "This lobby is in %@. Players far away often get high ping." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta partida es en %@. Los jugadores lejanos suelen tener ping alto."
+          }
+        }
+      }
+    },
+    "Join anyway" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unirme de todos modos"
+          }
+        }
+      }
+    },
+    "Far away" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lejos"
+          }
+        }
+      }
+    },
+    "%@ · may lag" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · puede haber lag"
+          }
+        }
+      }
+    },
+    "Show 1 lobby" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar 1 partida"
+          }
+        }
+      }
+    },
+    "Show %lld lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar %lld partidas"
           }
         }
       }

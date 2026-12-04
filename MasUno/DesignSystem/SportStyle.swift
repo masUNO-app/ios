@@ -68,4 +68,6 @@ extension EnvironmentValues {
     /// The short name of the campus you're on (or browsing), so a card names another school's
     /// plans ("IIT · Valorant · …") and not your own. Map annotations get it passed in again.
     @Entry var viewerCampus: String?
+    /// Your campus's country ("us"), so a card tags an online lobby from another country "Far away".
+    @Entry var viewerCountry: String?
 }

@@ -360,10 +360,15 @@ nonisolated struct GameCardRow: Decodable, Sendable {
     let isVirtual: Bool
     /// The host campus's short name. Missing on a server from before regions.
     let hostSchool: String?
+    /// The host campus's country and city. Missing on a server from before the Online view.
+    let hostCountry: String?
+    let hostCity: String?
 
     enum CodingKeys: String, CodingKey {
         case id, title, capacity, notes, lat, lng
         case hostSchool = "host_school"
+        case hostCountry = "host_country"
+        case hostCity = "host_city"
         case hostID = "host_id"
         case hostFirstName = "host_first_name"
         case hostLastInitial = "host_last_initial"
@@ -399,6 +404,8 @@ nonisolated struct GameCardRow: Decodable, Sendable {
         id = try c.decode(UUID.self, forKey: .id)
         isVirtual = try c.decodeIfPresent(Bool.self, forKey: .isVirtual) ?? false
         hostSchool = try c.decodeIfPresent(String.self, forKey: .hostSchool)
+        hostCountry = try c.decodeIfPresent(String.self, forKey: .hostCountry)
+        hostCity = try c.decodeIfPresent(String.self, forKey: .hostCity)
         hostID = try c.decode(UUID.self, forKey: .hostID)
         hostFirstName = try c.decode(String.self, forKey: .hostFirstName)
         hostLastInitial = try c.decodeIfPresent(String.self, forKey: .hostLastInitial) ?? ""
@@ -449,7 +456,8 @@ nonisolated struct GameCardRow: Decodable, Sendable {
             autoRepost: autoRepost, repostedAt: repostedAt, createdAt: createdAt,
             myRole: myRole.flatMap(GameRole.init(rawValue:)), myJoinedAt: myJoinedAt,
             hasBlockedAttendee: hasBlockedAttendee, isBookmarked: isBookmarked, spotAlert: spotAlert,
-            chatMuted: chatMuted, rotation: rotation, hostSchool: hostSchool
+            chatMuted: chatMuted, rotation: rotation, hostSchool: hostSchool,
+            hostCountry: hostCountry, hostCity: hostCity
         )
     }
 }
@@ -617,10 +625,14 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
     let chatRulesAcceptedAt: Date?
     let isBetaTester: Bool
     let universityRegion: String?
+    let universityCountry: String?
+    let universityCity: String?
 
     enum CodingKeys: String, CodingKey {
         case id, interests
         case universityRegion = "university_region"
+        case universityCountry = "university_country"
+        case universityCity = "university_city"
         case chatRulesAcceptedAt = "chat_rules_accepted_at"
         case isBetaTester = "is_beta_tester"
         case firstName = "first_name"
@@ -653,6 +665,9 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
         isBetaTester = try c.decodeIfPresent(Bool.self, forKey: .isBetaTester) ?? false
         // Missing on a server from before regions.
         universityRegion = try c.decodeIfPresent(String.self, forKey: .universityRegion)
+        // Missing on a server from before the Online view.
+        universityCountry = try c.decodeIfPresent(String.self, forKey: .universityCountry)
+        universityCity = try c.decodeIfPresent(String.self, forKey: .universityCity)
     }
 
     /// `my_profile` doesn't carry the campus's sign-in provider; the map and Me card don't need it.
@@ -662,7 +677,7 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
             university: University(
                 id: universityID, name: universityName, shortName: universityShortName,
                 emailDomain: universityEmailDomain, centerLatitude: centerLat, centerLongitude: centerLng,
-                regionName: universityRegion
+                regionName: universityRegion, country: universityCountry, city: universityCity
             ),
             interests: interests.map(activity), chatRulesAcceptedAt: chatRulesAcceptedAt, isBetaTester: isBetaTester
         )
@@ -1023,6 +1038,31 @@ nonisolated func gamesChannelName(campus: UUID) -> String {
 /// Must match `private.my_region_games_topic()` (20261204000000): every campus in the region.
 nonisolated func gamesChannelName(region: String) -> String {
     "region:\(region):games"
+}
+
+/// Must match `private.my_online_games_topic()` (20261205000000): online plans from every campus.
+nonisolated let onlineGamesChannelName = "online:games"
+
+/// A row in `online_map_places`: a country or city on the Online view's drawing.
+nonisolated struct OnlineMapPlaceRow: Decodable, Sendable {
+    let id: String
+    let kind: String
+    let parentID: String?
+    let name: String
+    let x: Double
+    let y: Double
+    let span: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, name, x, y, span
+        case parentID = "parent_id"
+    }
+
+    /// Nil for a kind this build doesn't know.
+    var place: OnlineMapPlace? {
+        guard let kind = OnlineMapPlace.Kind(rawValue: kind) else { return nil }
+        return OnlineMapPlace(id: id, kind: kind, parentID: parentID, name: name, x: x, y: y, span: span)
+    }
 }
 
 /// `set_join_info(p_game_id, p_info)`. Sends null, not "", to clear.

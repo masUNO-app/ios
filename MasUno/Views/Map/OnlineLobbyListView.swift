@@ -1,0 +1,93 @@
+import SwiftUI
+
+/// A city's open online lobbies, from its bubble on the Online view: the usual plan cards, soonest
+/// first. A lobby in another country is tagged "Far away", and joining it asks first.
+struct OnlineLobbyListView: View {
+    @Environment(GameStore.self) private var store
+    @Environment(AppViewModel.self) private var appViewModel
+    @Environment(\.dismiss) private var dismiss
+    var city: OnlineMapPlace
+    /// The map's filters apply here too.
+    var mapViewModel: EventMapViewModel
+    /// Opens a lobby's detail.
+    var onOpen: (UUID) -> Void
+    /// "Join anyway?" for a lobby in another country.
+    @State private var farAway: Game?
+
+    var body: some View {
+        let lobbies = OnlineLobbies(
+            places: store.onlinePlaces, games: mapViewModel.onlineGames(in: store),
+            homeCountry: store.campus?.country, homeCity: store.campus?.city
+        )
+        let games = lobbies.games(in: city).sorted { $0.startsAt < $1.startsAt }
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                SheetHeader(
+                    title: Text("\(city.displayName) lobbies"),
+                    subtitle: games.isEmpty ? nil : Text(games.count == 1 ? "1 open" : "\(games.count) open")
+                ) { dismiss() }
+
+                if games.isEmpty {
+                    EmptyCard(
+                        title: "No open lobbies in \(city.displayName) yet",
+                        message: "Host one and players near you can find it here."
+                    ) {
+                        Button("Host one") {
+                            dismiss()
+                            appViewModel.presentOnlineGameForm()
+                        }
+                        .pill(.primary)
+                    }
+                }
+
+                ForEach(games) { event in
+                    card(event)
+                }
+            }
+            .padding(.horizontal, Theme.gutter)
+            .padding(.top, 22)
+            .padding(.bottom, 24)
+            .animation(.snappy, value: games.map(\.id))
+        }
+        .task(id: games.map(\.id)) { await store.loadMissingAttendees(for: games.map(\.id)) }
+        .farAwayJoinDialog($farAway) { join($0) }
+        .sheetChrome(detents: [.oneCard, .large])
+    }
+
+    private func card(_ event: Game) -> some View {
+        GameCard(
+            event: event, lineup: store.lineup(for: event),
+            status: event.isGoing ? (event.isHostedByMe ? event.hostingLine : event.goingLine) : event.discoverLine(),
+            time: EventFormat.cardTime(event), onOpen: { open(event) }
+        ) {
+            if event.isGoing {
+                Button("View plan") { open(event) }
+                    .pill(.primary)
+                    .accessibilityLabel(String.app("View plan, \(event.title)"))
+                    .accessibilityInputLabels([Text("View plan")])
+            } else {
+                Button("Count me in") {
+                    if event.isFarAway(from: store.campus?.country) {
+                        farAway = event
+                    } else {
+                        join(event)
+                    }
+                }
+                .pill(.primary)
+                .accessibilityLabel(String.app("Count me in, \(event.title)"))
+                .accessibilityInputLabels([Text("Count me in")])
+            }
+        }
+    }
+
+    private func join(_ event: Game) {
+        dismiss()
+        appViewModel.joinAndOpen(event.id, in: store)
+    }
+
+    private func open(_ event: Game) {
+        dismiss()
+        onOpen(event.id)
+    }
+}

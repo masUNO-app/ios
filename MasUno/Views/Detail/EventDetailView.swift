@@ -140,6 +140,7 @@ struct EventDetailView: View {
             }
         }
         .leaveGameDialog($viewModel.leaving)
+        .farAwayJoinDialog($viewModel.farAway) { _ in viewModel.join(in: store) }
         .cancelGameDialog($viewModel.cancelling)
         .sensoryFeedback(.success, trigger: state == .going)
         .onChange(of: state) { old, new in
@@ -470,6 +471,8 @@ struct EventDetailView: View {
                     Button("Count me in") {
                         if store.isGuest {
                             appViewModel.requireAccount(.join)
+                        } else if event.isFarAway(from: store.campus?.country) {
+                            viewModel.farAway = event
                         } else {
                             viewModel.join(in: store)
                         }

@@ -96,12 +96,13 @@ struct MapPresentationTests {
     /// The map's search and filters before OPT-04, run per game, to check the faster pass against.
     private func legacyMapEvents(_ vm: EventMapViewModel, in store: GameStore, now: Date) -> [Game] {
         store.mapGames(now: now).filter { event in
+            // Online plans are on the Online view (1.0).
+            if event.place.isVirtual { return false }
             let query = vm.searchText.trimmingCharacters(in: .whitespaces)
             if !query.isEmpty, ![event.title, event.activity.name, event.place.name, event.host.firstName]
                 .contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return false }
             guard vm.sportFilter.isEmpty || vm.sportFilter.contains(event.activity) else { return false }
             if vm.startingSoonOnly, !event.isSoon(now: now) { return false }
-            if vm.onlineOnly, !event.place.isVirtual { return false }
             switch vm.whenFilter {
             case .anyTime: break
             case .today: if !Calendar.current.isDate(event.startsAt, inSameDayAs: now) { return false }

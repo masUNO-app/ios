@@ -104,8 +104,7 @@ Data only. One `private.master_invites` row per club (`note` = club name, `max_u
 
 ## Cut order
 
-1. Region bubbles and heat layer: **cut now**, mockups for Dec 15.
-2. The Online toggle in the filter sheet.
+1. Region bubbles and heat layer: **cut now**, mockups for Dec 15. Replaced on Dec 3 by the Online view (online lobbies on a drawn map by country and city, `20261205000000_online_map`), which also replaced the Online toggle in the filter sheet. Its own cut order: the city level, then the "Join anyway?" question; never the map-mode button, country bubbles or the lobby list.
 3. The host school on list cards (the popup and detail keep it).
 4. Join details: the host posts the code in the group chat instead. This works because chat is members-only and, after B1, cross-school.
 5. **Never cut:** the region change including profiles and chat, report and block, the App Review checklist.

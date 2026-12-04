@@ -74,25 +74,83 @@ struct VirtualPlanTests {
         #expect(game.placeLabel(viewerCampus: "DePaul") == "Online · IIT")
     }
 
-    @Test func theOnlineFilterKeepsOnlyOnlinePlans() async throws {
+    /// Online plans leave the real map for the Online view, where the activity filter applies too.
+    @Test func onlinePlansAreOnTheOnlineViewNotTheMap() async throws {
         let (store, _) = await store()
         let form = GameFormViewModel()
-        form.sport = try #require(store.postableActivities.first { $0.slug == "valorant" })
+        let valorant = try #require(store.postableActivities.first { $0.slug == "valorant" })
+        form.sport = valorant
         form.isVirtual = true
         form.name = "Ranked from home"
         form.day = form.dayOptions[1]
         #expect(await form.save(in: store))
+        let posted = try #require(store.lastCreatedID)
 
         let vm = EventMapViewModel()
         vm.setCampus(MockFixtures.tec)
-        let all = vm.mapEvents(in: store)
-        vm.onlineOnly = true
-        #expect(vm.activeFilterCount == 1)
-        let online = vm.mapEvents(in: store)
-        #expect(!online.isEmpty && online.count < all.count)
+        #expect(vm.mapEvents(in: store).allSatisfy { !$0.place.isVirtual })
+        let online = vm.onlineGames(in: store)
+        #expect(online.contains { $0.id == posted })
         #expect(online.allSatisfy { $0.place.isVirtual })
-        vm.resetFilters()
-        #expect(!vm.onlineOnly && vm.mapEvents(in: store).count == all.count)
+
+        vm.sportFilter = [valorant]
+        #expect(vm.onlineGames(in: store).allSatisfy { $0.activity == valorant })
+        vm.sportFilter = [try #require(store.postableActivities.first { $0.slug == "smash" })]
+        #expect(!vm.onlineGames(in: store).contains { $0.id == posted })
+    }
+
+    /// Bubbles count each country's and city's open lobbies; a lobby whose host campus the server
+    /// doesn't name (the demo campus) counts at home.
+    @Test func lobbiesAreCountedByCountryAndCity() throws {
+        var games = MockFixtures.world(now: .now, esports: true).games.filter(\.place.isVirtual)
+        var hidden = try #require(games.first)
+        hidden.hostCountry = nil
+        hidden.hostCity = nil
+        games.append(Game(
+            id: UUID(), host: hidden.host, activity: hidden.activity, title: "Demo lobby", startsAt: hidden.startsAt,
+            durationMinutes: 60, endsAt: hidden.endsAt, capacity: 5, goingCount: 1, place: hidden.place,
+            autoRepost: true, createdAt: .now, hasBlockedAttendee: false
+        ))
+        let lobbies = OnlineLobbies(places: MockFixtures.onlinePlaces, games: games, homeCountry: "mx", homeCity: "monterrey")
+        let us = try #require(lobbies.place("us")), chicagoland = try #require(lobbies.place("chicagoland"))
+        let mx = try #require(lobbies.place("mx")), monterrey = try #require(lobbies.place("monterrey"))
+        #expect(lobbies.count(in: us) == 2)
+        #expect(lobbies.count(in: chicagoland) == 2)
+        #expect(lobbies.count(in: mx) == 3)
+        #expect(lobbies.count(in: monterrey) == 3)
+        #expect(lobbies.cities(in: "us").map(\.id) == ["chicagoland"])
+        #expect(lobbies.busiest(lobbies.countries) == 3)
+    }
+
+    /// A lobby from another country is far away; one at home, an in-person plan, or one whose
+    /// country isn't known isn't.
+    @Test func aLobbyInAnotherCountryIsFarAway() throws {
+        let world = MockFixtures.world(now: .now, esports: true)
+        let chicago = try #require(world.games.first { $0.id == MockFixtures.GameID.onlineIIT })
+        let monterrey = try #require(world.games.first { $0.id == MockFixtures.GameID.onlineTec })
+        #expect(chicago.isFarAway(from: "mx"))
+        #expect(!chicago.isFarAway(from: "us"))
+        #expect(!monterrey.isFarAway(from: "mx"))
+        #expect(!chicago.isFarAway(from: nil))
+        var court = try #require(world.games.first { $0.id == MockFixtures.GameID.open })
+        court.hostCountry = "us"
+        #expect(!court.isFarAway(from: "mx"))
+        #expect(chicago.farAwayLine == "Far away · United States · may lag")
+    }
+
+    /// The camera opens on your country, and "World" never zooms in closer than half the world.
+    @Test func theOnlineViewOpensOnYourCountry() throws {
+        let model = OnlineMapViewModel()
+        let mexico = try #require(MockFixtures.onlinePlaces.first { $0.id == "mx" })
+        model.sizeChanged(CGSize(width: 402, height: 874), home: mexico)
+        #expect(model.camera.center == mexico.point)
+        #expect(abs(model.camera.width - 402 / 0.22) < 0.5)
+        let world = model.worldCamera(MockFixtures.onlinePlaces.filter { $0.kind == .country })
+        #expect(world.width <= 402 / 0.45 + 0.5 && world.width >= model.minimumWidth)
+        model.showCountry(mexico, cities: [])
+        #expect(model.openCountry == "mx")
+        model.recenter(home: mexico)
+        #expect(model.level == .countries)
     }
 
     /// A new plan sends `p_is_virtual` only when it's virtual; an edit always does, since leaving it

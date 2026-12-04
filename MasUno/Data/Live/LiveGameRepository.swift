@@ -7,7 +7,7 @@ import Supabase
 final class LiveGameRepository: GameRepository {
     private let client: SupabaseClient
     private let activities: ActivityCatalog
-    private static let logger = Logger(subsystem: "com.masuno.app", category: "GameChanges")
+    private nonisolated static let logger = Logger(subsystem: "com.masuno.app", category: "GameChanges")
 
     init(client: SupabaseClient, activities: ActivityCatalog) {
         self.client = client
@@ -219,22 +219,42 @@ final class LiveGameRepository: GameRepository {
         }
     }
 
-    /// Yields once per ping on the region's games channel (the campus's, before regions). The stream
-    /// ends if the channel can't connect, so `GameStore` re-opens it.
+    func fetchOnlineMapPlaces() async throws -> [OnlineMapPlace] {
+        try await liveRequest {
+            let rows: [OnlineMapPlaceRow] = try await client.from("online_map_places").select().execute().value
+            return rows.compactMap(\.place)
+        }
+    }
+
+    /// Yields once per ping on the region's games channel (the campus's, before regions) and on
+    /// `online:games`, where every online plan pings. The stream ends if a channel can't connect or
+    /// drops, so `GameStore` re-opens both. A server before the Online view refuses `online:games`;
+    /// then only the region's channel is kept.
     func changes(campus: University) -> AsyncStream<GameChanges> {
         let client = client
-        let name = campus.regionName.map { gamesChannelName(region: $0) } ?? gamesChannelName(campus: campus.id)
+        let region = campus.regionName.map { gamesChannelName(region: $0) } ?? gamesChannelName(campus: campus.id)
+        // Only a server with the Online view says which country a campus is in.
+        let names = campus.country == nil ? [region] : [region, onlineGamesChannelName]
         return AsyncStream { continuation in
             let listener = Task {
-                let channel = client.channel(name) { $0.isPrivate = true }
-                let pings = channel.broadcastStream(event: "changed")
-                do {
-                    try await channel.subscribeWithError()
-                    for await message in pings { continuation.yield(Self.changes(in: message)) }
-                } catch {
-                    Self.logger.error("Games channel didn't connect: \(error.localizedDescription, privacy: .public)")
+                await withTaskGroup(of: Void.self) { group in
+                    for name in names {
+                        group.addTask {
+                            let channel = client.channel(name) { $0.isPrivate = true }
+                            let pings = channel.broadcastStream(event: "changed")
+                            do {
+                                try await channel.subscribeWithError()
+                                for await message in pings { continuation.yield(Self.changes(in: message)) }
+                            } catch {
+                                Self.logger.error("Games channel \(name, privacy: .public) didn't connect: \(error.localizedDescription, privacy: .public)")
+                            }
+                            await client.removeChannel(channel)
+                        }
+                    }
+                    // One channel ending ends the stream, so both are opened again together.
+                    await group.next()
+                    group.cancelAll()
                 }
-                await client.removeChannel(channel)
                 continuation.finish()
             }
             continuation.onTermination = { _ in listener.cancel() }
@@ -242,7 +262,7 @@ final class LiveGameRepository: GameRepository {
     }
 
     /// `{"ids": [...]}`, or `{}` when the server had too many to list.
-    private static func changes(in message: JSONObject) -> GameChanges {
+    private nonisolated static func changes(in message: JSONObject) -> GameChanges {
         guard let ids = message["payload"]?.objectValue?["ids"]?.arrayValue else { return .unlisted }
         return .games(Set(ids.compactMap { $0.stringValue.flatMap(UUID.init(uuidString:)) }))
     }

@@ -43,6 +43,8 @@ final class GameStore {
     private var offlineResources: Set<String> = []
     /// Set after creating a game so the map can jump to it.
     private(set) var lastCreatedID: UUID?
+    /// The Online view's countries and cities. Kept across sign-outs: they're the same for everyone.
+    private(set) var onlinePlaces: [OnlineMapPlace] = []
     /// Short toast text (failed actions, confirmations).
     var notice: String?
     /// The primer may show after the first game you join or host. The view checks iOS hasn't been asked.
@@ -176,6 +178,13 @@ final class GameStore {
         mapIDs.compactMap(game).filter { game in
             !game.isCancelled && !game.hasEnded(now: now) && !game.isFull
         }
+    }
+
+    /// Reads the Online view's countries and cities. A failure keeps what the phone had: the view
+    /// just has fewer bubbles until the next refresh.
+    func loadOnlinePlaces() async {
+        guard !isGuest, let places = try? await games.fetchOnlineMapPlaces(), !isGuest else { return }
+        if places != onlinePlaces { onlinePlaces = places }
     }
 
     /// Upcoming games you joined, soonest first. Cancelled ones stay until you remove them.
@@ -436,7 +445,8 @@ final class GameStore {
                 async let mine: Void = refreshMyGames()
                 async let saved: Void = importAndRefreshBookmarks()
                 async let unread: Void = refreshUnread()
-                _ = await (activities, blocked, map, mine, saved, unread)
+                async let places: Void = loadOnlinePlaces()
+                _ = await (activities, blocked, map, mine, saved, unread, places)
                 guard context == sessionID, !Task.isCancelled else { return }
                 listenForGameChanges()
                 pruneUnusedGames()
@@ -481,7 +491,8 @@ final class GameStore {
         async let unread: Void = refreshUnread()
         async let blocks: Void = loadBlockedPeople()
         async let kinds: Void = refreshCatalogIfStale()
-        _ = await (map, mine, saved, unread, blocks, kinds)
+        async let places: Void = loadOnlinePlaces()
+        _ = await (map, mine, saved, unread, blocks, kinds, places)
         guard context == sessionID, revision == privacyRevision, !Task.isCancelled else { return }
         // A blocked host's game may vanish from every list while its old detail/saved row is
         // still held in memory. Reauthorize every cached row, not just games still on the map.

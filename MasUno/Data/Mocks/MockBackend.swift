@@ -407,7 +407,13 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         guard campus != MockFixtures.demoCampus.id,
               universities.contains(where: { $0.id == campus && $0.signupEnabled })
         else { return [] }
-        return onTheMap(games).map(Self.asGuest)
+        // Like the server: a guest browses one campus, so no other city's online lobbies.
+        return onTheMap(games).filter { $0.hostCity == nil || $0.hostCity == MockFixtures.tec.city }.map(Self.asGuest)
+    }
+
+    func fetchOnlineMapPlaces() async throws -> [OnlineMapPlace] {
+        try await begin()
+        return MockFixtures.onlinePlaces
     }
 
     func fetchMyGames() async throws -> [Game] {
@@ -675,6 +681,9 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         )
         game.title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         game.rotation = draft.rotation
+        game.hostSchool = signInCampus.shortName
+        game.hostCountry = signInCampus.country
+        game.hostCity = signInCampus.city
         games.append(game)
         attendees[game.id] = [Attendee(person: me, role: .host, joinedAt: now)]
         log(.created, game.id, actor: me)

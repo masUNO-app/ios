@@ -70,8 +70,11 @@ protocol GameRepository: AnyObject {
     func cancelGame(id: UUID) async throws -> Game
     func joinGame(id: UUID) async throws -> Game
     func leaveGame(id: UUID) async throws -> Game
+    /// The Online view's countries and cities (`online_map_places`). The default below is for
+    /// backends without the Online view.
+    func fetchOnlineMapPlaces() async throws -> [OnlineMapPlace]
     /// Fires when a game in `campus`'s region (or on `campus`, before regions), or a spot in one,
-    /// changes, for as long as the caller keeps listening. It says which games, not how, so callers
+    /// changes, and when an online plan anywhere does, for as long as the caller keeps listening. It says which games, not how, so callers
     /// re-read them. It ends if the connection can't be made or drops.
     func changes(campus: University) -> AsyncStream<GameChanges>
 
@@ -107,6 +110,7 @@ extension GameRepository {
 
     /// A backend without join details: there are never any, and they can't be set.
     func joinInfo(gameID: UUID) async throws -> String? { nil }
+    func fetchOnlineMapPlaces() async throws -> [OnlineMapPlace] { [] }
     func setJoinInfo(gameID: UUID, _ info: String?) async throws -> String? { throw DomainError.notAllowed }
 
     /// A backend without round nights.

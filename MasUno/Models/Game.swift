@@ -51,6 +51,10 @@ nonisolated struct Game: Identifiable, Hashable, Sendable {
     var rotation: Rotation?
     /// The host's campus ("IIT"), for a region with more than one. Nil from a server before regions.
     var hostSchool: String?
+    /// The host campus's country and city on the Online view ("us", "chicagoland"). Nil from a server
+    /// before the Online view.
+    var hostCountry: String?
+    var hostCity: String?
 
     var spotsLeft: Int { max(capacity - goingCount, 0) }
     var isFull: Bool { spotsLeft == 0 }

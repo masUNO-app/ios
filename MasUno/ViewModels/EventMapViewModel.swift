@@ -45,6 +45,21 @@ final class EventMapViewModel {
         }
     }
 
+    /// The two maps behind the map-mode button: the real map of in-person plans, or the drawn
+    /// Online view of online lobbies by country and city.
+    enum MapMode: String {
+        case inPerson, online
+    }
+
+    static let mapModeKey = "mapMode"
+
+    /// Which map is up. The app remembers the last one.
+    var mapMode: MapMode = MapMode(rawValue: UserDefaults.standard.string(forKey: EventMapViewModel.mapModeKey) ?? "") ?? .inPerson {
+        didSet { UserDefaults.standard.set(mapMode.rawValue, forKey: Self.mapModeKey) }
+    }
+
+    var isOnline: Bool { mapMode == .online }
+
     var searchText = ""
     /// Empty means "all sports".
     var sportFilter: Set<Activity> = []
@@ -52,8 +67,6 @@ final class EventMapViewModel {
     var distanceFilter = DistanceFilter.anywhere
     /// Only games starting in the next hour.
     var startingSoonOnly = false
-    /// Only plans played online.
-    var onlineOnly = false
     var selectedID: UUID?
     /// The game whose popup is on the map. Lags behind `selectedID` while the popup shrinks away.
     private(set) var popupID: UUID?
@@ -89,7 +102,7 @@ final class EventMapViewModel {
     /// One pass over the store for a whole render of the map, rather than one per use. Not kept
     /// between renders, so it can't outlive its inputs.
     func frame(in store: GameStore, now: Date, mapSize: CGSize) -> MapFrame {
-        let open = store.mapGames(now: now)
+        let open = inPersonGames(in: store, now: now)
         let filtered = filter(open, now: now)
         let groups = group(order(filtered, now: now), mapSize: mapSize)
         return MapFrame(open: open, filtered: filtered, groups: groups, attendeeDemand: attendeePreview(from: groups))
@@ -98,7 +111,23 @@ final class EventMapViewModel {
     /// Games you can actually join: not cancelled, ended or full (SPEC §7.6.1), that match the
     /// search and the filters.
     func mapEvents(in store: GameStore, now: Date = .now) -> [Game] {
-        filter(store.mapGames(now: now), now: now)
+        filter(inPersonGames(in: store, now: now), now: now)
+    }
+
+    /// The real map's games: online plans are on the Online view instead.
+    private func inPersonGames(in store: GameStore, now: Date) -> [Game] {
+        store.mapGames(now: now).filter { !$0.place.isVirtual }
+    }
+
+    /// Open online lobbies for the Online view, after the activity, day and "Starting soon"
+    /// filters. Search and distance are the real map's.
+    func onlineGames(in store: GameStore, now: Date = .now) -> [Game] {
+        let calendar = Calendar.current
+        let tomorrow = whenFilter == .tomorrow ? calendar.date(byAdding: .day, value: 1, to: now) : nil
+        return store.mapGames(now: now).filter { event in
+            event.place.isVirtual
+                && matchesFilter(event, now: now, calendar: calendar, tomorrow: tomorrow, limit: nil, origin: nil)
+        }
     }
 
     /// Pins in drawing order: MapKit draws later annotations on top, so bumped games go last.
@@ -208,7 +237,7 @@ final class EventMapViewModel {
 
     /// How many filters are on, for the badge on the Filter button.
     var activeFilterCount: Int {
-        sportFilter.count + (whenFilter == .anyTime ? 0 : 1) + (distanceFilter == .anywhere ? 0 : 1) + (startingSoonOnly ? 1 : 0) + (onlineOnly ? 1 : 0)
+        sportFilter.count + (whenFilter == .anyTime ? 0 : 1) + (distanceFilter == .anywhere ? 0 : 1) + (startingSoonOnly ? 1 : 0)
     }
 
     var filterLabel: String {
@@ -387,7 +416,6 @@ final class EventMapViewModel {
         whenFilter = .anyTime
         distanceFilter = .anywhere
         startingSoonOnly = false
-        onlineOnly = false
     }
 
     /// "Look farther away" on an empty map: drop the distance limit and zoom out.
@@ -477,7 +505,6 @@ final class EventMapViewModel {
     ) -> Bool {
         guard sportFilter.isEmpty || sportFilter.contains(event.activity) else { return false }
         if startingSoonOnly, !event.isSoon(now: now) { return false }
-        if onlineOnly, !event.place.isVirtual { return false }
         switch whenFilter {
         case .anyTime: break
         case .today: if !calendar.isDate(event.startsAt, inSameDayAs: now) { return false }

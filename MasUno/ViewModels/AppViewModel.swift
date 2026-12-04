@@ -20,6 +20,8 @@ final class AppViewModel {
 
     enum Sheet: Identifiable, Hashable {
         case gameForm(editing: UUID?)
+        /// "Host one" on the Online view: a new plan that starts as an online one.
+        case onlineGameForm
         /// "Run it back": a new game that starts from an earlier one's sport, place and details.
         case playAgain(UUID)
         /// "Keep this plan": the plan from onboarding's practice round, ready to post.
@@ -198,6 +200,12 @@ final class AppViewModel {
     func presentGameForm(editing id: UUID? = nil) {
         if isBrowsingAsGuest { return requireAccount(.host) }
         sheet = .gameForm(editing: id)
+    }
+
+    /// A new plan that starts online, in esports: "Host one" on the Online view.
+    func presentOnlineGameForm() {
+        if isBrowsingAsGuest { return requireAccount(.host) }
+        sheet = .onlineGameForm
     }
 
     func presentPlayAgain(_ id: UUID) {

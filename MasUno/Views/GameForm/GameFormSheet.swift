@@ -8,6 +8,8 @@ struct GameFormSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel: GameFormViewModel
     @State private var cancelling: Game?
+    /// Opened from "Host one" on the Online view.
+    private let startsOnline: Bool
     @State private var picksLocation = false
     @State private var picksTime = false
     @FocusState private var focus: Field?
@@ -20,8 +22,12 @@ struct GameFormSheet: View {
 
     /// - Parameter practice: "Keep this plan" from onboarding's practice round: its sport, name,
     ///   size and note. The time and place are picked here, for real.
-    init(editing: Game? = nil, template: Game? = nil, practice: PracticePlan? = nil) {
+    /// - Parameter startsOnline: "Host one" on the Online view: played online, in the first kind
+    ///   that can be (esports), once the catalog says which that is.
+    init(editing: Game? = nil, template: Game? = nil, practice: PracticePlan? = nil, startsOnline: Bool = false) {
         let viewModel = GameFormViewModel(editing: editing, template: template)
+        viewModel.isVirtual = viewModel.isVirtual || startsOnline
+        self.startsOnline = startsOnline
         if let practice {
             viewModel.sport = practice.activity
             viewModel.name = practice.title
@@ -78,7 +84,13 @@ struct GameFormSheet: View {
         .cancelGameDialog($cancelling) { dismiss() }
         .task { await viewModel.loadJoinInfo(from: store) }
         // Kinds' copy and switches (round nights) come from the server's catalog.
-        .onChange(of: store.activityCatalog.kinds, initial: true) { _, kinds in viewModel.kinds = kinds }
+        .onChange(of: store.activityCatalog.kinds, initial: true) { _, kinds in
+            viewModel.kinds = kinds
+            if startsOnline, !viewModel.supportsVirtual,
+               let online = kinds.first(where: \.supportsVirtual) {
+                viewModel.setKind(online.slug, from: store.postableActivities)
+            }
+        }
         #if DEBUG
         .onAppear {
             // `-screen cancel-game`: the confirmation over Edit game.

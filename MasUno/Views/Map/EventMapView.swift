@@ -9,6 +9,8 @@ struct EventMapView: View {
     @Environment(GameStore.self) private var store
     @Environment(AppViewModel.self) private var appViewModel
     @State private var viewModel = EventMapViewModel()
+    /// The Online view's camera and level, kept while the real map is up.
+    @State private var online = OnlineMapViewModel()
     @State private var presentationTime = Date.now
     @State private var screenSize: CGSize = .zero
     @State private var showsSaved = false
@@ -33,6 +35,7 @@ struct EventMapView: View {
     /// The avatar's frame in the bottom bar, so the location button sits right above it.
     @State private var avatarFrame: CGRect = .zero
     @State private var locationButtonWidth: CGFloat = 0
+    @State private var modeButtonWidth: CGFloat = 0
     /// With a vertical bar, the search field only shows after tapping Search in the bar.
     @State private var showsSearchField = false
     @FocusState private var isSearchFocused: Bool
@@ -78,39 +81,16 @@ struct EventMapView: View {
             games: frame.attendeeDemand, revision: store.attendeeRevision, sessionID: store.sessionID
         )
 
-        map(frame, now: presentationTime)
-        .overlay { if isSearching { searchScrim } }
-        .overlay(alignment: .top) { topBackdrop }
-        .overlay { if !isSearching { emptyOrFailedCard(frame) } }
-        .overlay(alignment: .top) {
-            VStack(alignment: .leading, spacing: 12) {
-                // The field and its results run the full width up to `searchWidth`: edge to edge
-                // on a phone and the open iPhone Duo in portrait, not across a landscape screen.
-                // The chip and banners keep a phone's column.
-                if showsSearchRow, !searchInNavigationBar {
-                    searchRow
-                        .frame(maxWidth: Self.searchWidth)
-                        .dynamicTypeSize(...Self.overlayTypeCap)
-                }
-                if isSearching {
-                    searchResults(frame.filtered).frame(maxWidth: Self.searchWidth)
-                } else {
-                    Group {
-                        // The popup opens right under the search bar, where the chip is.
-                        if viewModel.popupID == nil { nearbyChip(frame.filtered) }
-                        if store.isOffline, !frame.open.isEmpty { OfflineBanner() }
-                        if showsLocationBanner { locationBanner }
-                    }
-                    .frame(maxWidth: Theme.columnWidth, alignment: .leading)
-                    .dynamicTypeSize(...Self.overlayTypeCap)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 8)
-        }
+        mapContent(frame)
+        .overlay { if !showsOnline, isSearching { searchScrim } }
+        .overlay(alignment: .top) { if !showsOnline { topBackdrop } }
+        .overlay { if !showsOnline, !isSearching { emptyOrFailedCard(frame) } }
+        .overlay(alignment: .top) { if !showsOnline { inPersonOverlays(frame) } }
         .overlay(alignment: .bottomLeading) {
-            if !usesVerticalBar, !isSearching { locationButton }
+            if !usesVerticalBar, !isSearching {
+                locationButton
+                if !store.isGuest { mapModeButton }
+            }
         }
         .toolbar { mapActions }
         .sheet(isPresented: $showsSaved) {
@@ -141,6 +121,11 @@ struct EventMapView: View {
         }
         .onAppear {
             #if DEBUG
+            // A design-review screen opens on the real map, unless it's an Online one, so a test
+            // never inherits the map an earlier one left.
+            if let screen = UserDefaults.standard.string(forKey: "screen") {
+                viewModel.mapMode = screen.hasPrefix("online") ? .online : .inPerson
+            }
             switch UserDefaults.standard.string(forKey: "screen") {
             case "saved": showsSaved = true
             case "filter": showsFilters = true
@@ -205,7 +190,7 @@ struct EventMapView: View {
         }
         .onChange(of: store.lastCreatedID) { _, id in
             guard let id, let event = store.game(id) else { return }
-            viewModel.focus(on: event)
+            show(posted: event)
         }
         .onAppear { focusOnMySportsIfAsked() }
         .onChange(of: appViewModel.focusMapOnMySports) { _, _ in focusOnMySportsIfAsked() }
@@ -223,6 +208,81 @@ struct EventMapView: View {
         .onChange(of: barLayout) { _, layout in
             if !layout.isVertical { showsSearchField = false }
         }
+    }
+
+    /// The search field (or its results), the chip and banners over the real map.
+    private func inPersonOverlays(_ frame: EventMapViewModel.MapFrame) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // The field and its results run the full width up to `searchWidth`: edge to edge
+            // on a phone and the open iPhone Duo in portrait, not across a landscape screen.
+            // The chip and banners keep a phone's column.
+            if showsSearchRow, !searchInNavigationBar {
+                searchRow
+                    .frame(maxWidth: Self.searchWidth)
+                    .dynamicTypeSize(...Self.overlayTypeCap)
+            }
+            if isSearching {
+                searchResults(frame.filtered).frame(maxWidth: Self.searchWidth)
+            } else {
+                Group {
+                    // The popup opens right under the search bar, where the chip is.
+                    if viewModel.popupID == nil { nearbyChip(frame.filtered) }
+                    if store.isOffline, !frame.open.isEmpty { OfflineBanner() }
+                    if showsLocationBanner { locationBanner }
+                }
+                .frame(maxWidth: Theme.columnWidth, alignment: .leading)
+                .dynamicTypeSize(...Self.overlayTypeCap)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.gutter)
+        .padding(.top, 8)
+    }
+
+    /// The real map, or the Online view.
+    @ViewBuilder
+    private func mapContent(_ frame: EventMapViewModel.MapFrame) -> some View {
+        if showsOnline {
+            OnlineMapView(model: online, mapViewModel: viewModel, now: presentationTime)
+                .transition(.opacity)
+        } else {
+            map(frame, now: presentationTime)
+                .transition(.opacity)
+        }
+    }
+
+    /// The Online view is for students: a guest browses one campus's in-person plans.
+    private var showsOnline: Bool {
+        viewModel.isOnline && !store.isGuest
+    }
+
+    /// Your country on the Online view; the first on the drawing before the server says which.
+    private var homeCountry: OnlineMapPlace? {
+        store.onlinePlaces.first { $0.id == store.campus?.country } ?? store.onlinePlaces.first { $0.kind == .country }
+    }
+
+    /// The map-mode button: in person ⇄ online.
+    private func toggleMapMode() {
+        if !viewModel.isOnline {
+            endSearch()
+            viewModel.dropSelection()
+        }
+        withAnimation(.snappy) { viewModel.mapMode = viewModel.isOnline ? .inPerson : .online }
+    }
+
+    /// A plan you just posted: an online one shows on the Online view, with its city pulsing; an
+    /// in-person one on the real map, selected.
+    private func show(posted event: Game) {
+        guard event.place.isVirtual else {
+            if viewModel.isOnline { withAnimation(.snappy) { viewModel.mapMode = .inPerson } }
+            viewModel.focus(on: event)
+            return
+        }
+        withAnimation(.snappy) { viewModel.mapMode = .online }
+        let places = store.onlinePlaces
+        guard let city = places.first(where: { $0.id == (event.hostCity ?? store.campus?.city) }),
+              let country = places.first(where: { $0.id == city.parentID }) else { return }
+        online.focus(city: city, in: country, cities: places.filter { $0.kind == .city && $0.parentID == country.id })
     }
 
     /// A win-back tap opens the map already filtered to the sports on your profile.
@@ -397,7 +457,7 @@ struct EventMapView: View {
     /// don't take a row of the map below it. The system keeps them clear of the status area;
     /// nothing reports where it is, so it can't be done by hand.
     private var searchInNavigationBar: Bool {
-        !usesVerticalBar && isWideLayout
+        !usesVerticalBar && isWideLayout && !showsOnline
     }
 
     private var showsNavigationBar: Bool {
@@ -659,10 +719,10 @@ struct EventMapView: View {
             // default gap, so keep clear of its top: its glass adds about 9, plus 10 of space.
             let clearsAvatar = avatarFrame == .zero ? 0 : container.maxY - avatarFrame.minY + 19
             Button {
-                viewModel.centerOnUserLocation()
+                recenter()
             } label: {
                 // Filled while the map follows you, like the native button.
-                Image(systemName: viewModel.position.followsUserLocation ? "location.fill" : "location")
+                Image(systemName: !showsOnline && viewModel.position.followsUserLocation ? "location.fill" : "location")
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Theme.ink)
                     .contentTransition(.symbolEffect(.replace))
@@ -683,6 +743,51 @@ struct EventMapView: View {
             .accessibilityHidden(avatarFrame == .zero)
         }
     }
+
+    /// Your spot on the real map; your country on the Online view.
+    private func recenter() {
+        if showsOnline {
+            online.recenter(home: homeCountry)
+        } else {
+            viewModel.centerOnUserLocation()
+        }
+    }
+
+    /// The map-mode button, mirroring recenter: centered over the Filter button, at recenter's
+    /// height. Its icon is where a tap takes you, like Apple Maps' 2D/3D button.
+    private var mapModeButton: some View {
+        GeometryReader { geo in
+            let container = geo.frame(in: .global)
+            let clearsAvatar = avatarFrame == .zero ? 0 : container.maxY - avatarFrame.minY + 19
+            // Filter mirrors the avatar across the bottom bar. The bar draws Filter itself, so
+            // SwiftUI never sees where it is; the avatar is a view of ours and reports its frame.
+            let filterMidX = container.minX + container.maxX - avatarFrame.midX
+            Button(action: toggleMapMode) {
+                Image(systemName: mapModeSymbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Theme.ink)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: Self.mapButtonSize, height: Self.mapButtonSize)
+                    .appGlass(in: .circle, interactive: true)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(mapModeLabel))
+            .accessibilityIdentifier("map-mode-button")
+            .accessibilityShowsLargeContentViewer { Label(mapModeLabel, systemImage: mapModeSymbol) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { modeButtonWidth = $0 }
+            .offset(x: filterMidX - container.minX - modeButtonWidth / 2)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, max(8, clearsAvatar))
+            .opacity(avatarFrame == .zero ? 0 : 1)
+            .accessibilityHidden(avatarFrame == .zero)
+        }
+    }
+
+    /// Where a tap takes you: the globe goes online, the map comes back in person.
+    private var mapModeSymbol: String { showsOnline ? "map" : "globe.americas" }
+
+    private var mapModeLabel: LocalizedStringKey { showsOnline ? "Show in-person map" : "Show online lobbies" }
 
     /// Saved games: guests get the account card instead.
     private func openSaved() {
@@ -739,11 +844,13 @@ struct EventMapView: View {
         if usesVerticalBar {
             // Without a vertical bar the navigation bar is hidden, and the field and Saved float
             // over the map instead.
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Search", systemImage: "magnifyingglass") { toggleSearchField() }
-                    .tint(showsSearchField ? Theme.accent : Theme.ink)
+            if !showsOnline {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Search", systemImage: "magnifyingglass") { toggleSearchField() }
+                        .tint(showsSearchField ? Theme.accent : Theme.ink)
+                }
+                .axis(.verticalPreferred)
             }
-            .axis(.verticalPreferred)
 
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Saved plans", systemImage: "bookmark") { openSaved() }
@@ -754,7 +861,12 @@ struct EventMapView: View {
             // One glass group. Plain buttons: the bar draws the glass, so a glass button
             // style (or the native `MapUserLocationButton`) would nest a pill inside it.
             ToolbarItemGroup(placement: .bottomBar) {
-                Button("Show my location", systemImage: "location") { viewModel.centerOnUserLocation() }
+                if !store.isGuest {
+                    Button(mapModeLabel, systemImage: mapModeSymbol) { toggleMapMode() }
+                        .tint(Theme.ink)
+                        .accessibilityIdentifier("map-mode-button")
+                }
+                Button("Show my location", systemImage: "location") { recenter() }
                     .tint(Theme.ink)
                 filterButton
             }
@@ -773,9 +885,9 @@ struct EventMapView: View {
                 }
             }
 
-            // Recenter floats over the map instead (`locationButton`).
+            // Recenter and the map-mode button float over the map instead (`locationButton`, `mapModeButton`).
             ToolbarItem(placement: .bottomBar) { filterButton }
-                .axis(.verticalPreferred)
+            .axis(.verticalPreferred)
         }
 
         // Narrow screens: centered and stretched. Wide screens (e.g. iPhone Duo's inner
@@ -820,8 +932,13 @@ struct EventMapView: View {
     private var addGameButton: some View {
         // Explicit HStack: toolbars render `Label`s icon-only, but this needs its title.
         let button = Button {
-            // Guests hit the account card; `presentGameForm` also gates as a backstop.
-            appViewModel.presentGameForm()
+            // Guests hit the account card; `presentGameForm` also gates as a backstop. On the
+            // Online view a new plan starts online.
+            if showsOnline {
+                appViewModel.presentOnlineGameForm()
+            } else {
+                appViewModel.presentGameForm()
+            }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "plus")

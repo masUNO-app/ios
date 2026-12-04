@@ -96,6 +96,13 @@ With exactly one row where `signup_enabled` is true, onboarding names that campu
 Because views use `security_invoker`, `anon` needs a policy that hides `is_demo` rows and a column-level
 grant limited to these columns, so `student_email_pattern` stays private.
 
+`online_map_places` (1.0, `20261205000000_online_map`; `authenticated` only, not `anon`) is the Online view's drawing:
+`id` (a country's ISO 3166 code in lower case, so the app names it in the reader's language, or a city's id),
+`kind` (`country`, `city`), `parent_id` (a city's country), `name`, `x`, `y` (0 to 1 across and down a flat world
+from 180°W to 180°E and 80°N to 60°S), `span` (a country's: how much of the drawing's width the map shows when it
+zooms there) → `OnlineMapPlace`. Seeded with `us`, `mx`, `chicagoland` and `monterrey`. `universities.country` and
+`universities.city` point into it; a new city is two rows (the place, then the campus's columns) and no release.
+
 `activities` is seeded with the slugs `basketball`, `tennis`, `soccer`, `volleyball`, `padel`,
 which `Activity.builtIn` repeats as the offline fallback.
 
@@ -191,6 +198,7 @@ them and game RPCs return them. RLS hides games whose host is in a blocked pair 
 | `is_bookmarked` | `bool` | `isBookmarked` |
 | `spot_alert` | `bool` | `spotAlert` |
 | `host_school` | `text` (1.0; missing on an older server) | `hostSchool`: the host campus's `short_name`. Cards show it before the host line when it isn't the reader's campus ("IIT · Valorant · Hosted by Ricardo T.") |
+| `host_country`, `host_city` | `text?` (1.0, `20261205000000_online_map`; missing on an older server) | `hostCountry`, `hostCity`: the host campus's place on the Online view ("us", "chicagoland"). Null for the hidden demo campus, whose row readers can't see; the app files those lobbies under the reader's own city |
 
 **Regions (1.0, `20261204000000_regions`).** A plan is visible to, and can be joined, saved, chatted in, reported
 and given props in by, every student whose campus shares the host campus's `universities.region`
@@ -198,6 +206,14 @@ and given props in by, every student whose campus shares the host campus's `univ
 region; the house account is visible everywhere. Tec is alone in `monterrey`, so nothing changes there. Guest
 browsing (`guest_games`), the props leaderboard and win-back stay per campus. Interest tips go region-wide only for
 virtual plans.
+
+**Online plans everywhere (1.0, `20261205000000_online_map`).** An online plan (`is_virtual`) is visible to, and can be
+joined, saved, chatted in, reported and given props in by, every signed-in student in any region, except a demo
+campus's online plans, which stay in `demo` (a demo account still sees the real ones). Blocks still hide it. Anyone
+who hosted or joined an online plan that ended less than 14 days ago is visible by name to every student, as that
+plan's roster is. The app shows online plans on the Online view, not the real map, grouped by `host_country` and
+`host_city`; a lobby whose `host_country` isn't the reader's campus's is tagged "Far away" and asks "Join anyway?"
+first. In-person plans, interest tips and guest browsing don't change.
 
 How `GameRepository` reads it:
 
@@ -231,7 +247,8 @@ Your own row, or none until `complete_profile` has run: `id`, `first_name`, `las
 `center_lng` (→ `Profile.university`; the map opens here, so review accounts land on the demo campus),
 `interests text[]`, `guidelines_accepted_at?`, `banned_at?`, `chat_rules_accepted_at?` (0.6), `is_beta_tester` (1.0;
 missing on an older server, read as `false`), `university_region` (1.0; missing on an older server, where the app
-listens on the campus channel). `AuthService` uses
+listens on the campus channel), `university_country`, `university_city` (1.0, `20261205000000_online_map`; missing on
+an older server: the Online view opens on this country, and a lobby from another one is "Far away"). `AuthService` uses
 `guidelines_accepted_at` and `banned_at` to choose between `.needsGuidelines`, `.suspended` and `.signedIn`.
 
 ## RPCs
@@ -372,7 +389,9 @@ checks every 15 seconds while a chat is open, in case the channel is down.
 Every statement that writes `games` or `rsvps` sends a Broadcast with event `changed` on the private channels
 `region:<region>:games` (1.0) and `campus:<university_id>:games` (0.9 and earlier), once per campus it touched, with
 `{"ids": [<game IDs>]}`. 1.0 listens on its region's channel when `my_profile.university_region` is set, and on its
-campus's otherwise. The campus send can go once `min_supported_version` is 1.0. Over 50 games, the
+campus's otherwise. When one of the games is an online plan every student sees, the same ping also goes to
+`online:games` (1.0, `20261205000000_online_map`), which any signed-in, unbanned student may listen on; 1.0 listens
+there too once `my_profile.university_country` is set. A plan switched from online to in person isn't sent there. The campus send can go once `min_supported_version` is 1.0. Over 50 games, the
 payload is `{}`: re-read everything on screen. Only that campus's signed-in, unbanned people can listen. The IDs
 say which games changed, not how, so the app re-reads those through the RLS views (and the map, if one it
 didn't hold might belong there). Bursts are debounced, each phone waits a random extra moment so a campus's
