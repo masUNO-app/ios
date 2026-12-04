@@ -314,33 +314,6 @@ final class EventMapViewModel {
         settledRegion = region
     }
 
-    /// What the zoom draws besides the pins (1.0 map layers): the heat layer under them at city
-    /// zoom, and region bubbles instead of them once whole regions fit on screen.
-    enum MapLayer: Equatable {
-        case pins, heat, regions
-    }
-
-    /// Wider than this (about 4 km tall), the heat layer shows.
-    static let heatSpan: CLLocationDegrees = 0.04
-    /// Wider than this (about 170 km tall), regions replace the pins.
-    static let regionSpan: CLLocationDegrees = 1.5
-    /// How close tapping a region bubble zooms in: its campuses and around.
-    static let regionZoomSpan = MKCoordinateSpan(latitudeDelta: 0.3, longitudeDelta: 0.3)
-
-    var mapLayer: MapLayer {
-        guard let delta = settledSpan?.latitudeDelta else { return .pins }
-        if delta > Self.regionSpan { return .regions }
-        return delta > Self.heatSpan ? .heat : .pins
-    }
-
-    /// How tall the settled map is, in meters, to size the heat by.
-    var settledHeightMeters: CLLocationDistance { (settledSpan?.latitudeDelta ?? 0) * 111_000 }
-
-    /// A region bubble's tap.
-    func zoom(into region: RegionCount) {
-        position = .region(MKCoordinateRegion(center: region.center, span: Self.regionZoomSpan))
-    }
-
     /// Tracks the visible region and closes the popup once its pin leaves the screen.
     func cameraChanged(to region: MKCoordinateRegion, selected: Game?) {
         visibleRegion = region
@@ -401,17 +374,7 @@ final class EventMapViewModel {
     }
 
     private static func region(around coordinate: CLLocationCoordinate2D) -> MKCoordinateRegion {
-        MKCoordinateRegion(center: coordinate, span: openingSpan)
-    }
-
-    /// The campus's span, or `-mapSpan <degrees>` in debug builds, so UI tests and screenshots can
-    /// open on the zoomed-out layers (a simulated pinch pans the map instead).
-    private static var openingSpan: MKCoordinateSpan {
-        #if DEBUG
-        let degrees = UserDefaults.standard.double(forKey: "mapSpan")
-        if degrees > 0 { return MKCoordinateSpan(latitudeDelta: degrees, longitudeDelta: degrees) }
-        #endif
-        return University.mapSpan
+        MKCoordinateRegion(center: coordinate, span: University.mapSpan)
     }
 
     func toggleSport(_ sport: Activity) {

@@ -105,37 +105,3 @@ final class MapAccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.buttons["Map"].waitForExistence(timeout: 10))
     }
 }
-
-/// Map layers (1.0 stretch): zoomed out to whole regions, a bubble per region replaces the pins,
-/// and tapping one zooms into it. `-mapSpan` opens the map zoomed out, since a simulated pinch pans.
-/// `SHOT_DIR` (TEST_RUNNER_SHOT_DIR) saves screenshots for review.
-final class MapLayersUITests: XCTestCase {
-    @MainActor
-    private func shoot(_ name: String) {
-        guard let dir = ProcessInfo.processInfo.environment["SHOT_DIR"] else { return }
-        try? XCUIScreen.main.screenshot().pngRepresentation
-            .write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
-    }
-
-    @MainActor
-    func testRegionBubblesWhenZoomedOut() {
-        continueAfterFailure = false
-        let app = UITestApp.launch(screen: "map", ["-mapSpan", "40"])
-        defer { app.terminate() }
-
-        let home = app.buttons["region-bubble-monterrey"]
-        assertHittable(home, "The campus's region once the map shows whole regions")
-        XCTAssertTrue(home.label.hasPrefix("Monterrey · "), home.label)
-        // Chicagoland's bubble is drawn too, but half off this screen, where XCUITest can't see it;
-        // MapLayerTests checks its count.
-        XCTAssertFalse(app.buttons["Basketball: After-work hoops"].exists, "No pins under the bubbles")
-        shoot("map-regions")
-
-        home.tap()
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: home)
-        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 10), .completed, "Tapping one zooms in")
-        // Zoomed to the city, the heat layer is under the pins again.
-        sleep(3)
-        shoot("map-heat")
-    }
-}

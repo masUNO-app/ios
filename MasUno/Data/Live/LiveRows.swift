@@ -1025,29 +1025,6 @@ nonisolated func gamesChannelName(region: String) -> String {
     "region:\(region):games"
 }
 
-/// A row of `region_counts()`.
-nonisolated struct RegionCountRow: Decodable, Sendable {
-    let region: String
-    let centerLat: Double
-    let centerLng: Double
-    let openCount: Int
-    enum CodingKeys: String, CodingKey {
-        case region
-        case centerLat = "center_lat"
-        case centerLng = "center_lng"
-        case openCount = "open_count"
-    }
-    var count: RegionCount { RegionCount(region: region, latitude: centerLat, longitude: centerLng, openCount: openCount) }
-}
-
-/// A row of `plan_heat()`.
-nonisolated struct HeatCellRow: Decodable, Sendable {
-    let lat: Double
-    let lng: Double
-    let weight: Int
-    var cell: HeatCell { HeatCell(latitude: lat, longitude: lng, weight: weight) }
-}
-
 /// `set_join_info(p_game_id, p_info)`. Sends null, not "", to clear.
 nonisolated struct SetJoinInfoParams: Encodable, Sendable {
     let gameID: UUID

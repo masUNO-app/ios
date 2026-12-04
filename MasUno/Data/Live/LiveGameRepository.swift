@@ -119,22 +119,6 @@ final class LiveGameRepository: GameRepository {
         }
     }
 
-    /// `region_counts`: counts only, every region.
-    func regionCounts() async throws -> [RegionCount] {
-        try await liveRequest {
-            let rows: [RegionCountRow] = try await client.rpc("region_counts").execute().value
-            return rows.map(\.count)
-        }
-    }
-
-    /// `plan_heat`: your region's plans posted this week, in coarse cells.
-    func planHeat() async throws -> [HeatCell] {
-        try await liveRequest {
-            let rows: [HeatCellRow] = try await client.rpc("plan_heat").execute().value
-            return rows.map(\.cell)
-        }
-    }
-
     /// `game_rotation`: the rounds, and the groups of each round that's out. The server picks a
     /// round's groups when it comes out and keeps them.
     func fetchRotation(gameID: UUID) async throws -> RotationPlan {

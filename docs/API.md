@@ -305,19 +305,6 @@ Changing or clearing them (not the first time they're set) bumps `material_chang
 carries the text. The `changed` ping makes their phones read them again. 1.0 sets them right after
 `create_game` for a new online plan.
 
-## Map layers (1.0)
-
-Two backdrops for a zoomed-out map (`20261205000000_map_layers`), signed in only. Both return no rows while
-`app_config.map_layers_enabled` is false, so the app simply draws nothing.
-
-| RPC | Returns | Errors |
-| --- | --- | --- |
-| `region_counts()` | `{region, center_lat, center_lng, open_count}` per region with an open campus and at least one plan that can still be joined (not cancelled, ended or full). Every region, since it's only a count; never the demo campus | `42501` for guests |
-| `plan_heat()` | `{lat, lng, weight}`: cells about 500 m across (each cell's center) with how many plans in your region were posted in the last 7 days. Online and cancelled plans are left out | `42501` for guests |
-
-Neither returns a name, a plan id or an exact place, and neither uses anyone's location. 1.0 shows region bubbles
-instead of pins once the map is wider than 1.5° of latitude, and the heat under the pins between 0.04° and 1.5°.
-
 ## Group chat (0.6)
 
 Added by `20261110000000_group_chat` (B20). Nothing 0.5 reads or calls changes. System rows stay in

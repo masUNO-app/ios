@@ -152,12 +152,6 @@ struct EventMapView: View {
             startLocation()
         }
         .task(id: store.campus) { viewModel.setCampus(store.campus) }
-        // The layers are read once the zoom calls for them (and the account has loaded), and again
-        // after a couple of minutes.
-        .task(id: MapLayerRequest(layer: viewModel.mapLayer, account: store.profile?.id)) {
-            guard viewModel.mapLayer != .pins else { return }
-            await store.loadMapLayers()
-        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             // Location may have been turned on in Settings while the app was away.
@@ -288,36 +282,11 @@ struct EventMapView: View {
                 }
             }
 
-            // Heat from this week's plans, under the pins at city zoom (1.0 map layers).
-            if viewModel.mapLayer == .heat {
-                let screen = viewModel.settledHeightMeters
-                ForEach(store.heatCells, id: \.self) { cell in
-                    let radius = HeatStyle.radius(cell.weight, screenMeters: screen)
-                    MapCircle(center: cell.center, radius: radius * 1.8)
-                        .foregroundStyle(HeatStyle.color.opacity(HeatStyle.opacity(cell.weight) * 0.45))
-                    MapCircle(center: cell.center, radius: radius)
-                        .foregroundStyle(HeatStyle.color.opacity(HeatStyle.opacity(cell.weight)))
-                }
-            }
-
-            // Zoomed out to whole regions, a bubble each instead of pins; pins if there are none.
-            if viewModel.mapLayer == .regions, !store.regionCounts.isEmpty {
-                ForEach(store.regionCounts) { region in
-                    Annotation(region.label, coordinate: region.center, anchor: .center) {
-                        RegionBubble(region: region) {
-                            withAnimation(.smooth) { viewModel.zoom(into: region) }
-                        }
-                        .fontDesign(.rounded)
-                    }
-                    .annotationTitles(.hidden)
-                }
-            } else {
-                ForEach(frame.groups) { group in
-                    if group.games.count == 1, let event = group.games.first {
-                        eventPin(event, now: now)
-                    } else {
-                        groupPin(group)
-                    }
+            ForEach(frame.groups) { group in
+                if group.games.count == 1, let event = group.games.first {
+                    eventPin(event, now: now)
+                } else {
+                    groupPin(group)
                 }
             }
 
@@ -984,10 +953,4 @@ private struct MapProfileSizing: ViewModifier {
             content.glassCircle()
         }
     }
-}
-
-/// What the map layers' read waits on: the zoom calling for them, and an account to read them for.
-private struct MapLayerRequest: Equatable {
-    var layer: EventMapViewModel.MapLayer
-    var account: UUID?
 }

@@ -1,6 +1,5 @@
 import CoreLocation
 import Foundation
-import MapKit
 import Testing
 @testable import masUNO
 
@@ -220,62 +219,5 @@ struct JoinInfoTests {
         await #expect(throws: DomainError.notAllowed) {
             try await backend.setJoinInfo(gameID: MockFixtures.GameID.roundNight, "mine now")
         }
-    }
-}
-
-/// Map layers (1.0 stretch): region bubbles when zoomed out, heat at city zoom, nothing when off.
-@MainActor
-struct MapLayerTests {
-    private func store(layersOn: Bool = true) async -> (GameStore, MockBackend) {
-        let backend = MockBackend(esports: true)
-        backend.mapLayersEnabled = layersOn
-        let store = GameStore(
-            games: backend, profiles: backend, safety: backend, chat: backend, catalog: backend,
-            defaults: UserDefaults(suiteName: "MapLayerTests.\(UUID().uuidString)")!
-        )
-        await store.load()
-        return (store, backend)
-    }
-
-    private func settle(_ vm: EventMapViewModel, span: CLLocationDegrees) {
-        vm.cameraSettled(on: MKCoordinateRegion(
-            center: MockFixtures.tec.center, span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
-        ))
-    }
-
-    @Test func theZoomPicksTheLayer() {
-        let vm = EventMapViewModel()
-        #expect(vm.mapLayer == .pins)
-        settle(vm, span: University.mapSpan.latitudeDelta)
-        #expect(vm.mapLayer == .pins)
-        settle(vm, span: 0.2)
-        #expect(vm.mapLayer == .heat)
-        settle(vm, span: 8)
-        #expect(vm.mapLayer == .regions)
-    }
-
-    @Test func layersCountPlansAndNeverPeople() async throws {
-        let (store, _) = await store()
-        await store.loadMapLayers()
-        let chicago = try #require(store.regionCounts.first { $0.region == "chicagoland" })
-        #expect(chicago.name == "Chicagoland" && chicago.label == "Chicagoland · 14 open")
-        let home = try #require(store.regionCounts.first { $0.region == "monterrey" })
-        #expect(home.openCount > 0)
-        #expect(!store.heatCells.isEmpty && store.heatCells.allSatisfy { $0.weight > 0 })
-        // Cells sit at cell centers, never on a plan's exact spot.
-        for game in store.mapGames() where !game.place.isVirtual {
-            #expect(!store.heatCells.contains { $0.latitude == game.place.latitude && $0.longitude == game.place.longitude })
-        }
-    }
-
-    @Test func switchedOffThereIsNothingToDraw() async {
-        let (store, _) = await store(layersOn: false)
-        await store.loadMapLayers()
-        #expect(store.regionCounts.isEmpty && store.heatCells.isEmpty)
-    }
-
-    @Test func aRegionsNameReadsWell() {
-        let region = RegionCount(region: "rio-grande", latitude: 0, longitude: 0, openCount: 1)
-        #expect(region.name == "Rio Grande" && region.label == "Rio Grande · 1 open")
     }
 }

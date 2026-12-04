@@ -84,8 +84,6 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
     private var propsOptIn = false
     /// `app_config.props_enabled`.
     var propsEnabled = true
-    /// `app_config.map_layers_enabled`: region bubbles and the heat layer.
-    var mapLayersEnabled = true
 
     private struct PropsTarget: Hashable {
         var gameID: UUID
@@ -460,36 +458,6 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         return (activity[gameID] ?? []).filter { entry in
             !(entry.actor.map { hasBlock(with: $0.id) } ?? false)
         }
-    }
-
-    /// Like `region_counts`: this campus's open plans, plus the other regions' fixed counts.
-    func regionCounts() async throws -> [RegionCount] {
-        try await begin()
-        guard mapLayersEnabled else { return [] }
-        let now = Date.now
-        let open = games.filter { !$0.isCancelled && !$0.hasEnded(now: now) && !$0.isFull }.count
-        let home = RegionCount(region: MockFixtures.tec.regionName ?? "monterrey", latitude: MockFixtures.tec.centerLatitude,
-                               longitude: MockFixtures.tec.centerLongitude, openCount: open)
-        return ([home] + MockFixtures.otherRegions).filter { $0.openCount > 0 }
-    }
-
-    /// Like `plan_heat`: in-person plans posted in the last 7 days, in 0.005° cells, plus a few
-    /// from earlier in the week that are gone from the map.
-    func planHeat() async throws -> [HeatCell] {
-        try await begin()
-        guard mapLayersEnabled else { return [] }
-        let weekAgo = Date.now.addingTimeInterval(-7 * 24 * 3600)
-        var cells: [HeatCell] = MockFixtures.earlierHeat
-        for game in games where !game.place.isVirtual && !game.isCancelled && game.createdAt > weekAgo {
-            let lat = (game.place.latitude / 0.005).rounded(.down) * 0.005 + 0.0025
-            let lng = (game.place.longitude / 0.005).rounded(.down) * 0.005 + 0.0025
-            if let i = cells.firstIndex(where: { abs($0.latitude - lat) < 1e-9 && abs($0.longitude - lng) < 1e-9 }) {
-                cells[i].weight += 1
-            } else {
-                cells.append(HeatCell(latitude: lat, longitude: lng, weight: 1))
-            }
-        }
-        return cells
     }
 
     /// Like `join_info`: only for the host and people going.
