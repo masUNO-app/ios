@@ -43,6 +43,7 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261204000200_join_info` | Join details (1.0): `private.game_join_info`, `join_info(p_game_id)` for the host and players going, `set_join_info(p_game_id, p_info)` for the host (200 characters, text filter; an edit is a meet-up change) |
 | `20261205000000_online_map` | Online view (1.0): `online_map_places` (countries and cities on the drawing: `us`, `mx`, `chicagoland`, `monterrey`), `universities.country`/`city`; online plans visible to and joinable by every signed-in student in any region (not the demo campus's), with their people; `host_country`/`host_city` on `game_cards`, `university_country`/`university_city` on `my_profile`; online plans also ping `online:games` |
 | `20261206000000_full_plans_on_map` | Full plans stay on the map (docs/FULL_PLANS_AND_JOIN_LOCKOUT.md): `guest_games` no longer leaves out full games; the app's map read stops filtering `spots_left > 0` |
+| `20261206000100_join_lockout` | Join lockout (docs/FULL_PLANS_AND_JOIN_LOCKOUT.md): `private.join_strikes`; `leave_game` adds a strike for leaving within 2 hours of joining; past 3 a day `join_game` raises `join_locked` for 5 min, 15 min, 1 hr, then 24 hr; `my_profile` gains `join_locked_until` and `join_strikes` |
 
 ## Local setup
 

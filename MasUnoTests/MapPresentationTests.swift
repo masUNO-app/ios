@@ -197,6 +197,14 @@ struct MapPresentationTests {
         #expect(vm.activeFilterCount == 0)
     }
 
+    @Test func joinLockoutCountdownAndLadder() {
+        let now = Date.now
+        #expect(JoinLockout.countdown(until: now.addingTimeInterval(299), now: now) == "4:59")
+        #expect(JoinLockout.countdown(until: now.addingTimeInterval(3600 + 65), now: now) == "1:01:05")
+        #expect(JoinLockout.countdown(until: now.addingTimeInterval(-5), now: now) == "0:00")
+        #expect((1...8).map(JoinLockout.duration(forStrike:)) == [0, 0, 0, 300, 900, 3600, 86_400, 86_400])
+    }
+
     /// Full plans list after open ones, even a full one starting sooner.
     @Test func fullPlansListLast() {
         let host = MockBackend().me

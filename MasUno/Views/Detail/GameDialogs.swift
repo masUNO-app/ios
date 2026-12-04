@@ -34,11 +34,21 @@ private struct LeaveGameDialog: ViewModifier {
             DialogCard(
                 systemImage: "rectangle.portrait.and.arrow.right", tone: .destructive,
                 title: Text("Leave \(game.title)?"),
-                message: Text("Your spot opens up for someone else and \(game.host.firstName) gets a heads-up. You'll leave the group chat too."),
+                message: message(for: game),
                 confirm: .init("Leave plan") { Task { await store.leave(game.id) } },
                 cancel: .init("Stay in")
             )
         }
+    }
+}
+
+extension LeaveGameDialog {
+    /// Says when this leave would start a join lockout (`JoinLockout`): a 4th quick leave today.
+    private func message(for game: Game) -> Text {
+        let base = Text("Your spot opens up for someone else and \(game.host.firstName) gets a heads-up. You'll leave the group chat too.")
+        guard let lock = store.lockoutIfLeaving(game) else { return base }
+        let wait = JoinLockout.label(for: lock)
+        return base + Text(verbatim: "\n\n") + Text("You've left a lot of plans right after joining. Leave now and you'll wait \(wait) before you can join another.")
     }
 }
 

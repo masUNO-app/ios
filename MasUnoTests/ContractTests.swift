@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct DomainModelTests {
     @Test(arguments: [
-        ("full", DomainError.full), ("cancelled", .cancelled), ("ended", .ended), ("blocked", .blocked),
+        ("full", DomainError.full), ("join_locked", .joinLocked), ("cancelled", .cancelled), ("ended", .ended), ("blocked", .blocked),
         ("not_found", .notFound), ("not_allowed", .notAllowed), ("limit_reached", .limitReached),
         ("capacity_below_going", .capacityBelowGoing), ("invalid_time", .invalidTime),
         ("invalid_text", .invalidText), ("invalid_input", .invalidInput),
@@ -184,6 +184,60 @@ struct MockGameRulesTests {
         _ = try await backend.leaveGame(id: id)
         let kinds = try await backend.fetchActivity(gameID: id).map(\.kind)
         #expect(kinds.suffix(2) == [.joined, .left])
+    }
+
+    // MARK: Join lockout
+
+    /// Joins and leaves `id` right away, `times` times: a strike each.
+    private func cheese(_ id: UUID, times: Int) async throws {
+        for _ in 0..<times {
+            _ = try await backend.joinGame(id: id)
+            _ = try await backend.leaveGame(id: id)
+        }
+    }
+
+    @Test func quickLeavesPastThreeLockJoining() async throws {
+        let id = MockFixtures.GameID.open
+        try await cheese(id, times: 3)
+        #expect(backend.joinStrikes == 3)
+        #expect(try await backend.fetchMyProfile()?.joinLockedUntil == nil)
+        #expect(try await backend.fetchMyProfile()?.joinStrikes == 3)
+
+        try await cheese(id, times: 1)
+        let profile = try await backend.fetchMyProfile()
+        #expect(profile?.joinLockedUntil == backend.now.addingTimeInterval(5 * 60))
+        await #expect(throws: DomainError.joinLocked) { try await backend.joinGame(id: id) }
+        // Five minutes later it opens again; the next quick leave locks for 15.
+        backend.now = backend.now.addingTimeInterval(5 * 60 + 1)
+        try await cheese(id, times: 1)
+        #expect(backend.joinLockedUntil == backend.now.addingTimeInterval(15 * 60))
+    }
+
+    @Test func slowCancelledAndChangedLeavesAreNotStrikes() async throws {
+        // A plan that's still on after two hours.
+        let later = try #require(try await backend.fetchMapGames().first {
+            !$0.isFull && $0.myRole == nil && $0.endsAt > backend.now.addingTimeInterval(JoinLockout.strikeWindow + 3600)
+        })
+        _ = try await backend.joinGame(id: later.id)
+        backend.now = backend.now.addingTimeInterval(JoinLockout.strikeWindow + 60)
+        _ = try await backend.leaveGame(id: later.id)
+        #expect(backend.joinStrikes == 0, "two hours after joining")
+        let id = try #require(try await backend.fetchMapGames().first { !$0.isFull && $0.myRole == nil }?.id)
+
+        _ = try await backend.joinGame(id: id)
+        backend.cancelAsHost(id: id)
+        _ = try await backend.leaveGame(id: id)
+        #expect(backend.joinStrikes == 0, "a cancelled plan")
+    }
+
+    @Test func aDayWithoutAStrikeStartsOver() async throws {
+        try await cheese(MockFixtures.GameID.open, times: 4)
+        backend.now = backend.now.addingTimeInterval(JoinLockout.resetAfter + 60)
+        #expect(try await backend.fetchMyProfile()?.joinStrikes == 0)
+        #expect(try await backend.fetchMyProfile()?.joinLockedUntil == nil)
+        backend.addJoinStrike()
+        #expect(backend.joinStrikes == 1)
+        #expect(backend.joinLockedUntil == nil || backend.joinLockedUntil! <= backend.now)
     }
 
     @Test func nextErrorSimulatesOffline() async throws {
@@ -1786,6 +1840,16 @@ struct LiveInviteContractTests {
      "center_lng":-100.29,"interests":["soccer"],"guidelines_accepted_at":null,"banned_at":null,
      "chat_rules_accepted_at":null
     """
+
+    @Test func myProfileReadsTheJoinLockAndAnOlderServerWithoutIt() throws {
+        let locked: MyProfileRow = try decode(profile + #","join_locked_until":"2026-12-06T18:05:00+00:00","join_strikes":4}"#)
+        let lock = locked.profile(activity: catalog.activity(slug:))
+        #expect(lock.joinLockedUntil == ISO8601DateFormatter().date(from: "2026-12-06T18:05:00Z"))
+        #expect(lock.joinStrikes == 4)
+        let older: MyProfileRow = try decode(profile + "}")
+        #expect(older.profile(activity: catalog.activity(slug:)).joinLockedUntil == nil)
+        #expect(older.profile(activity: catalog.activity(slug:)).joinStrikes == 0)
+    }
 
     @Test func myProfileReadsTheBadgeAndAnOlderServerWithoutIt() throws {
         let flagged: MyProfileRow = try decode(profile + #","is_beta_tester":true}"#)

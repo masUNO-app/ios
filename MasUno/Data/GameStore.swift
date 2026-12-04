@@ -14,6 +14,11 @@ final class GameStore {
     private(set) var mapState = LoadState.idle
     private(set) var myGamesState = LoadState.idle
     private(set) var profile: Profile?
+    /// When joining opens again, while a join lockout runs; from `my_profile` reads only, so a
+    /// profile edit doesn't clear it.
+    private(set) var joinLockedUntil: Date?
+    /// Strikes in the last 24 hours, for the warning before a leave that would lock joining.
+    private(set) var joinStrikes = 0
     /// Your campus. Kept from the last launch, so the map has somewhere to open while offline.
     /// For a guest, the campus being browsed, which isn't kept.
     private(set) var campus: University?
@@ -954,6 +959,8 @@ final class GameStore {
                 clearSession()
             }
             profile = fetched
+            joinLockedUntil = fetched?.joinLockedUntil
+            joinStrikes = fetched?.joinStrikes ?? 0
             if let university = fetched?.university { remember(campus: university) }
             succeeded("profile")
         } catch {
@@ -1058,6 +1065,20 @@ final class GameStore {
 
     // MARK: Join and leave
 
+    /// When joining opens again, if a join lockout is running now.
+    func joinLock(now: Date = .now) -> Date? {
+        guard let joinLockedUntil, joinLockedUntil > now else { return nil }
+        return joinLockedUntil
+    }
+
+    /// How long leaving `game` now would lock joining for, or nil if it wouldn't: a strike past
+    /// the free ones (`JoinLockout`).
+    func lockoutIfLeaving(_ game: Game, now: Date = .now) -> TimeInterval? {
+        guard JoinLockout.isStrike(leaving: game, now: now) else { return nil }
+        let lock = JoinLockout.duration(forStrike: joinStrikes + 1)
+        return lock > 0 ? lock : nil
+    }
+
     /// First come, first served: "You're in" shows immediately and rolls back if the server says no.
     func join(_ id: UUID) async {
         let context = sessionID
@@ -1068,6 +1089,7 @@ final class GameStore {
         guard !isGuest, context == sessionID, let before = game(id), !before.isGoing else { return }
         if before.hasBlockedAttendee { return fail(.blocked) }
         if before.isFull { return fail(.full) }
+        if joinLock() != nil { return fail(.joinLocked) }
         let attendeesBefore = beginMembership(id, joining: true, before: before)
         let task = Task { [self] in
             defer { if context == sessionID { membershipTasks[id] = nil } }
@@ -1124,6 +1146,8 @@ final class GameStore {
             applyWrite(game)
             if joining { asksForNotificationPrimer = true } else { joinInfoByGame[id] = nil }
             succeeded("membership:\(id)")
+            // A leave soon after joining is a strike: read the count and any lock it started.
+            if !joining { await loadProfile() }
         } catch {
             guard context == sessionID else { return }
             if revision == privacyRevision, !OperationCancellation.isCancellation(error) {
@@ -1131,6 +1155,8 @@ final class GameStore {
                 attendeesByGame[id] = attendeesBefore
                 failedRead(error, resource: "membership:\(id)")
                 notice = domainError(error).message
+                // Locked on another phone, or before this one heard: show the countdown.
+                if domainError(error) == .joinLocked { await loadProfile() }
             }
             activeMembershipWrites.remove(id)
             mutationVersions[id, default: 0] += 1
@@ -1703,6 +1729,8 @@ final class GameStore {
         invites = []
         hasAskedForBetaBadge = false
         profile = nil
+        joinLockedUntil = nil
+        joinStrikes = 0
         lastCreatedID = nil
         asksForNotificationPrimer = false
         mapState = .idle

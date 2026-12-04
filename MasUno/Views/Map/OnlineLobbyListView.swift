@@ -71,16 +71,13 @@ struct OnlineLobbyListView: View {
             } else if event.isFull {
                 SpotAlertButton(event: event)
             } else {
-                Button("Count me in") {
+                CountMeInButton(event: event) {
                     if event.isFarAway(from: store.campus?.country) {
                         farAway = event
                     } else {
                         join(event)
                     }
                 }
-                .pill(.primary)
-                .accessibilityLabel(String.app("Count me in, \(event.title)"))
-                .accessibilityInputLabels([Text("Count me in")])
             }
         }
     }

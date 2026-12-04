@@ -46,7 +46,7 @@ Most of the "look and bookmark only" experience already exists. A full plan's de
 ### Rules (defaults; each is one constant, easy to tune)
 - **Strike:** leaving a plan less than **2 hours** after you joined it. The time comes from `rsvps.joined_at`.
   - Leaving a plan that was cancelled is not a strike.
-  - Leaving after the host changed the time or place since you joined (a `time_or_place_changed` row in `game_activity`) is not a strike.
+  - Leaving after the host changed the time or place since you joined (a `time_or_place_changed` row in `private.game_activity`) is not a strike.
   - Leaving more than 2 hours after joining is not a strike.
 - **Free strikes:** the first **3** in a rolling 24 hours.
 - **Lockout ladder:**

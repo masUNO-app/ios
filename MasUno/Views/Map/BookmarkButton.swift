@@ -31,6 +31,46 @@ struct BookmarkButton: View {
     }
 }
 
+/// "Count me in" on a card, a popup, a list or Event detail. While a join lockout runs (after
+/// leaving too many plans right after joining them), it's "Join in 4:59" instead, greyed out and
+/// counting down, like a locked phone's "Try again in 1 minute", and turns back by itself.
+struct CountMeInButton: View {
+    @Environment(GameStore.self) private var store
+    var event: Game
+    var action: () -> Void
+
+    var body: some View {
+        if let until = store.joinLock() {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                if context.date < until {
+                    locked(until: until, now: context.date)
+                } else {
+                    button
+                }
+            }
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
+        Button("Count me in", action: action)
+            .pill(.primary)
+            .accessibilityLabel(String.app("Count me in, \(event.title)"))
+            .accessibilityInputLabels([Text("Count me in")])
+    }
+
+    private func locked(until: Date, now: Date) -> some View {
+        let countdown = JoinLockout.countdown(until: until, now: now)
+        return Button(String.app("Join in \(countdown)")) {}
+            .pill(.primary)
+            .disabled(true)
+            .accessibilityLabel(String.app("Joining is paused, \(event.title)"))
+            .accessibilityValue(String.app("Opens in \(countdown)"))
+            .accessibilityHint("You left a lot of plans right after joining")
+    }
+}
+
 /// "Alert me" on a full plan, where "Count me in" would be: tells you in the app when someone
 /// drops out. On a card, a popup or a list of plans; Event detail has its own, with a caption.
 struct SpotAlertButton: View {

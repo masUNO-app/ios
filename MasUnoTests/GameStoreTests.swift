@@ -233,6 +233,41 @@ struct GameStoreTests {
         try await eventually { store.game(id)?.isCancelled == true }
     }
 
+    // MARK: Join lockout
+
+    @Test func aFourthQuickLeaveWarnsThenLocksJoining() async throws {
+        let id = MockFixtures.GameID.open
+        for _ in 0..<3 {
+            await store.join(id)
+            await store.leave(id)
+        }
+        #expect(store.joinStrikes == 3)
+        #expect(store.joinLock() == nil)
+
+        await store.join(id)
+        let game = try #require(store.game(id))
+        #expect(store.lockoutIfLeaving(game) == TimeInterval(300), "the leave dialog warns")
+        await store.leave(id)
+        #expect(store.joinLock() == backend.now.addingTimeInterval(5 * 60))
+
+        store.notice = nil
+        await store.join(id)
+        #expect(store.game(id)?.isGoing == false)
+        #expect(store.notice == DomainError.joinLocked.message)
+    }
+
+    @Test func aLeaveLongAfterJoiningDoesNotWarn() async throws {
+        let id = MockFixtures.GameID.open
+        for _ in 0..<3 {
+            await store.join(id)
+            await store.leave(id)
+        }
+        await store.join(id)
+        var game = try #require(store.game(id))
+        game.myJoinedAt = Date.now.addingTimeInterval(-JoinLockout.strikeWindow - 60)
+        #expect(store.lockoutIfLeaving(game) == nil)
+    }
+
     /// Polls briefly until `condition` holds; the store's listener and debounce run in the background.
     private func eventually(_ condition: () -> Bool) async throws {
         for _ in 0..<100 where !condition() {

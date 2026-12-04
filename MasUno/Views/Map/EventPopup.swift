@@ -66,10 +66,7 @@ struct EventPopup: View {
             // Full: look and bookmark, or hear when someone drops out. No joining.
             SpotAlertButton(event: event)
         } else {
-            Button("Count me in") { appViewModel.joinAndOpen(event.id, in: store) }
-                .pill(.primary)
-                .accessibilityLabel(String.app("Count me in, \(event.title)"))
-                .accessibilityInputLabels([Text("Count me in")])
+            CountMeInButton(event: event) { appViewModel.joinAndOpen(event.id, in: store) }
         }
     }
 

@@ -31,6 +31,7 @@ An RPC fails with `raise exception '<code>'`, so PostgREST returns the code as `
 | `suspended` | `.suspended` | `banned_at` is set. Any write RPC. The app shows the suspended screen. Reads return no rows except `my_profile` and your own blocks, bookmarks and preferences. |
 | `pending_approval` | `.pendingApproval` | The account signed up with a password and hasn't entered its email code (N39) or hasn't been let in yet (N36, N37). Any write RPC, including `complete_profile`. The app shows the waitlist. |
 | `full` | `.full` | No spots left. |
+| `join_locked` | `.joinLocked` | Joining is locked for a while after too many quick leaves (`20261206000100_join_lockout`). |
 | `cancelled` | `.cancelled` | The game is cancelled. |
 | `ended` | `.ended` | The game has ended. |
 | `blocked` | `.blocked` | Someone going is someone you blocked. Never because someone going blocked you: that would tell you where they'll be. A host in a blocked pair either way is `not_found`. |
@@ -248,7 +249,9 @@ Your own row, or none until `complete_profile` has run: `id`, `first_name`, `las
 `interests text[]`, `guidelines_accepted_at?`, `banned_at?`, `chat_rules_accepted_at?` (0.6), `is_beta_tester` (1.0;
 missing on an older server, read as `false`), `university_region` (1.0; missing on an older server, where the app
 listens on the campus channel), `university_country`, `university_city` (1.0, `20261205000000_online_map`; missing on
-an older server: the Online view opens on this country, and a lobby from another one is "Far away"). `AuthService` uses
+an older server: the Online view opens on this country, and a lobby from another one is "Far away"). `join_locked_until?`, `join_strikes`
+(1.0, `20261206000100_join_lockout`; missing on an older server, read as no lock and 0): while a join lockout runs,
+"Count me in" counts down to `join_locked_until`, and the leave dialog warns when a 4th quick leave would start one. `AuthService` uses
 `guidelines_accepted_at` and `banned_at` to choose between `.needsGuidelines`, `.suspended` and `.signedIn`.
 
 ## RPCs
@@ -263,8 +266,8 @@ Game writes return the updated `game_cards` row, so the app never needs a second
 | `update_game(p_id uuid, …same as create_game)` | `game_cards` | `not_found`, `not_allowed`, `cancelled`, `ended`, `capacity_below_going`, `invalid_time`, `invalid_text`, `invalid_input` |
 | `game_rotation(p_game_id uuid)` (1.0) | `jsonb`: `{"rounds": [{"index", "starts_at", "ends_at", "reveals_at", "groups"}]}` | `not_found` |
 | `cancel_game(p_id uuid)` | `game_cards` | `not_found`, `not_allowed`, `ended` |
-| `join_game(p_id uuid)` | `game_cards` | `full`, `cancelled`, `ended`, `blocked`, `not_found` |
-| `leave_game(p_id uuid)` | `game_cards` | `not_found`, `not_allowed`, `ended` |
+| `join_game(p_id uuid)` | `game_cards` | `join_locked`, `full`, `cancelled`, `ended`, `blocked`, `not_found` |
+| `leave_game(p_id uuid)` | `game_cards` | `not_found`, `not_allowed`, `ended`. Leaving within 2 hours of joining is a strike for the join lockout, unless the plan was cancelled or its time or place changed since. |
 | `report(p_user_id uuid, p_game_id uuid, p_reason text, p_note text)` | `void` | `invalid_input` |
 | `block(p_user_id uuid)`, `unblock(p_user_id uuid)` | `void` | `invalid_input` |
 | `my_blocks()` | set of `user_id`, `first_name`, `last_initial`, `grad_year`, newest first | — |

@@ -141,4 +141,17 @@ final class MapAccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Padel: Padel at Distrito Tec"].waitForNonExistence(timeout: 10), "the full pin goes")
         XCTAssertTrue(app.buttons["Basketball: After-work hoops"].exists, "open ones stay")
     }
+
+    /// After too many quick leaves, "Count me in" is "Join in 4:59", greyed out, counting down.
+    @MainActor
+    func testALockedJoinCountsDown() {
+        let app = launch(screen: "join-locked")
+        defer { app.terminate() }
+
+        let locked = app.buttons["Joining is paused, After-work hoops"]
+        XCTAssertTrue(locked.waitForExistence(timeout: 20), "the popup's join is paused")
+        XCTAssertFalse(locked.isEnabled)
+        XCTAssertTrue((locked.value as? String ?? "").hasPrefix("Opens in 4:"), locked.value as? String ?? "")
+        XCTAssertFalse(app.buttons["Count me in, After-work hoops"].exists)
+    }
 }

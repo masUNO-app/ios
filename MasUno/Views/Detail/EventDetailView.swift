@@ -467,8 +467,10 @@ struct EventDetailView: View {
             case .open:
                 barColumn(caption: store.isGuest
                     ? "Create a student account to take a spot."
+                    : store.joinLock() != nil
+                    ? "You left a lot of plans right after joining, so joining is paused for a bit."
                     : "One tap and you're in. Change your mind anytime.") {
-                    Button("Count me in") {
+                    CountMeInButton(event: event) {
                         if store.isGuest {
                             appViewModel.requireAccount(.join)
                         } else if event.isFarAway(from: store.campus?.country) {
@@ -477,7 +479,6 @@ struct EventDetailView: View {
                             viewModel.join(in: store)
                         }
                     }
-                    .pill(.primary)
                     .accessibilityIdentifier("detail-count-me-in")
                 }
             case .going:

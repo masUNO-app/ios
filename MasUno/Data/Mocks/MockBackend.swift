@@ -28,6 +28,10 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
     var cancelsNextSignIn = false
     /// `-raceJoin YES`: the next join waits a second, then loses the last spot to someone else.
     var losesNextJoinRace = false
+    /// The join lockout (`JoinLockout`), as `private.join_strikes` keeps it.
+    private(set) var joinStrikes = 0
+    private(set) var lastStrikeAt: Date?
+    var joinLockedUntil: Date?
     /// `app_config.chat_enabled`. Off, `sendMessage` answers `chat_disabled`.
     var chatEnabled = true
     /// On unless `-esports NO`: esports games in `activities`, and round nights in the fixtures.
@@ -752,6 +756,7 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         }
         let game = decorated(games[index])
         if game.myRole != nil { return game }
+        if let joinLockedUntil, joinLockedUntil > now { throw DomainError.joinLocked }
         if game.isCancelled { throw DomainError.cancelled }
         if game.hasEnded(now: now) { throw DomainError.ended }
         if game.hasBlockedAttendee { throw DomainError.blocked }
@@ -859,15 +864,37 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         attendees[id]?.removeAll { $0.id == me.id }
         if game.isFull, game.autoRepost, !game.isCancelled { games[index].repostedAt = now }
         log(.left, id, actor: me)
+        if let joined = game.myJoinedAt, now.timeIntervalSince(joined) < JoinLockout.strikeWindow, !game.isCancelled,
+           !(activity[id] ?? []).contains(where: { $0.kind == .timeOrPlaceChanged && $0.at > joined }) {
+            addJoinStrike()
+        }
         announceGameChange([id])
         return decorated(games[index])
+    }
+
+    /// As `private.add_join_strike`: the count starts over after a day without one, and a lock
+    /// never gets shorter.
+    func addJoinStrike() {
+        joinStrikes = lastStrikeAt.map { now.timeIntervalSince($0) < JoinLockout.resetAfter } == true ? joinStrikes + 1 : 1
+        lastStrikeAt = now
+        let lock = JoinLockout.duration(forStrike: joinStrikes)
+        guard lock > 0 else { return }
+        joinLockedUntil = max(joinLockedUntil ?? now, now.addingTimeInterval(lock))
+    }
+
+    /// `my_profile`'s lockout columns.
+    private func withJoinLock(_ profile: Profile?) -> Profile? {
+        guard var profile else { return nil }
+        profile.joinLockedUntil = joinLockedUntil.flatMap { $0 > now ? $0 : nil }
+        profile.joinStrikes = lastStrikeAt.map { now.timeIntervalSince($0) < JoinLockout.resetAfter } == true ? joinStrikes : 0
+        return profile
     }
 
     // MARK: ProfileRepository
 
     func fetchMyProfile() async throws -> Profile? {
         try await begin()
-        return profile
+        return withJoinLock(profile)
     }
 
     func updateProfile(_ input: ProfileInput) async throws -> Profile {

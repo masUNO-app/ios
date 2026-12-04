@@ -627,9 +627,13 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
     let universityRegion: String?
     let universityCountry: String?
     let universityCity: String?
+    let joinLockedUntil: Date?
+    let joinStrikes: Int
 
     enum CodingKeys: String, CodingKey {
         case id, interests
+        case joinLockedUntil = "join_locked_until"
+        case joinStrikes = "join_strikes"
         case universityRegion = "university_region"
         case universityCountry = "university_country"
         case universityCity = "university_city"
@@ -668,6 +672,9 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
         // Missing on a server from before the Online view.
         universityCountry = try c.decodeIfPresent(String.self, forKey: .universityCountry)
         universityCity = try c.decodeIfPresent(String.self, forKey: .universityCity)
+        // Missing on a server from before the join lockout.
+        joinLockedUntil = try c.decodeServerTimeIfPresent(forKey: .joinLockedUntil)
+        joinStrikes = try c.decodeIfPresent(Int.self, forKey: .joinStrikes) ?? 0
     }
 
     /// `my_profile` doesn't carry the campus's sign-in provider; the map and Me card don't need it.
@@ -679,7 +686,8 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
                 emailDomain: universityEmailDomain, centerLatitude: centerLat, centerLongitude: centerLng,
                 regionName: universityRegion, country: universityCountry, city: universityCity
             ),
-            interests: interests.map(activity), chatRulesAcceptedAt: chatRulesAcceptedAt, isBetaTester: isBetaTester
+            interests: interests.map(activity), chatRulesAcceptedAt: chatRulesAcceptedAt, isBetaTester: isBetaTester,
+            joinLockedUntil: joinLockedUntil, joinStrikes: joinStrikes
         )
     }
 }

@@ -201,6 +201,86 @@
         }
       }
     },
+    "You've left a lot of plans right after joining. You can join again soon." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saliste de muchos planes justo después de unirte. Podrás unirte de nuevo pronto."
+          }
+        }
+      }
+    },
+    "Join in %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Únete en %@"
+          }
+        }
+      }
+    },
+    "Joining is paused, %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unirte está en pausa, %@"
+          }
+        }
+      }
+    },
+    "Opens in %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se abre en %@"
+          }
+        }
+      }
+    },
+    "You left a lot of plans right after joining" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saliste de muchos planes justo después de unirte"
+          }
+        }
+      }
+    },
+    "You left a lot of plans right after joining, so joining is paused for a bit." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saliste de muchos planes justo después de unirte, así que unirte está en pausa un rato."
+          }
+        }
+      }
+    },
+    "You've left a lot of plans right after joining. Leave now and you'll wait %@ before you can join another." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saliste de muchos planes justo después de unirte. Si sales ahora, tendrás que esperar %@ para unirte a otro."
+          }
+        }
+      }
+    },
+    "Joining is paused for a bit" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unirte está en pausa un rato"
+          }
+        }
+      }
+    },
     "full" : {
       "localizations" : {
         "es" : {
