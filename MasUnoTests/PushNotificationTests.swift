@@ -851,6 +851,31 @@ struct SpotAlertTests {
         #expect(!server.isBookmarked)
     }
 
+    /// The race behind a flaky iOS 18 run: on launch the map and the saved list load together, and a
+    /// full plan is on both. When the map's later read lands first, the saved read's older copy is
+    /// passed over, and it used to take the server's "not saved any more" with it.
+    @Test func aSaveRemovedElsewhereGoesEvenWhenTheMapReadLandsFirst() async throws {
+        let id = MockFixtures.GameID.full
+        let defaults = UserDefaults(suiteName: "RemoteRace.\(UUID().uuidString)")!
+        _ = try await backend.setBookmark(id: id, on: true)
+        let first = Self.makeStore(backend, defaults: defaults)
+        await first.load()
+        #expect(first.isSaved(id))
+        _ = try await backend.setBookmark(id: id, on: false)
+
+        let relaunched = Self.makeStore(backend, defaults: defaults)
+        var raced = false
+        backend.beforeBookmarkedGamesReply = { [weak relaunched] in
+            guard !raced, let relaunched else { return }
+            raced = true
+            await relaunched.refreshMap()
+        }
+        await relaunched.load()
+        #expect(raced)
+        #expect(relaunched.mapGames(now: backend.now).contains { $0.id == id }, "the full plan is on the map")
+        #expect(!relaunched.isSaved(id))
+    }
+
     @Test func aFailedRefreshKeepsCachedSavesAndAlerts() async {
         let id = MockFixtures.GameID.full
         store.toggleSpotAlert(id)
