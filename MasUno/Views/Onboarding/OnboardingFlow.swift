@@ -155,6 +155,46 @@ struct OnboardingFlow: View {
 
 // MARK: - Steps
 
+/// **I already have an account** beside **Browse without an account**: side by side on wide
+/// screens (the open iPhone Duo, iPad), a size smaller when the full-size pair is just too wide
+/// for the reading column, one over the other on a phone. On Welcome and on Make it official after
+/// the practice round, so someone not ready to sign up can look around first. Browsing picks the
+/// campus (or asks which, when more than one is open).
+struct AccountOrBrowse: View {
+    @Environment(AppViewModel.self) private var appViewModel
+    @Environment(GameStore.self) private var store
+    var viewModel: OnboardingViewModel
+    var style: PillStyle = .secondary
+    var signIn: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                EqualWidthRow(spacing: 10) { buttons(.large) }
+                EqualWidthRow(spacing: 10) { buttons(.regular) }
+                VStack(spacing: 10) { buttons(.large) }
+            }
+            if let guestBrowseError = viewModel.guestBrowseError {
+                Text(verbatim: guestBrowseError)
+                    .font(.rounded(.footnote))
+                    .foregroundStyle(Theme.error)
+                    .multilineTextAlignment(.center)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func buttons(_ size: ControlSize) -> some View {
+        Button("I already have an account", action: signIn)
+            .pill(style, size: size)
+        Button("Browse without an account") {
+            Task { await viewModel.browseAsGuest(app: appViewModel, store: store) }
+        }
+        .pill(style, size: size)
+        .disabled(viewModel.isStartingGuest)
+    }
+}
+
 /// Figma "Reimagined · C1 · Make it official" (513:7320): school email, a password, and a friend's
 /// invite code to skip the line. The server decides which addresses may sign up. After the practice
 /// round, a note at the top says it's done.
@@ -205,8 +245,7 @@ private struct SignUpStep: View {
             VStack(spacing: 10) {
                 WorkingButton("Create account", isWorking: viewModel.isWorking) { submit() }
                     .disabled(viewModel.email.isEmpty || viewModel.password.isEmpty)
-                Button("I already have an account") { viewModel.path = [.signIn] }
-                    .pill(.quiet)
+                AccountOrBrowse(viewModel: viewModel, style: .quiet) { viewModel.path = [.signIn] }
             }
         }
     }

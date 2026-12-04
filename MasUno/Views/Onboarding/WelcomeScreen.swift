@@ -125,8 +125,7 @@ struct WelcomeScreen: View {
         VStack(spacing: 10) {
             Button("Show me how it works") { viewModel.showHowItWorks() }
                 .pill(.primary)
-            Button("I already have an account") { viewModel.haveAnAccount() }
-                .pill(.secondary)
+            AccountOrBrowse(viewModel: viewModel) { viewModel.haveAnAccount() }
             Link(destination: appViewModel.config.privacyURL) {
                 Text("Privacy & Terms")
                     .buttonShapeUnderline()

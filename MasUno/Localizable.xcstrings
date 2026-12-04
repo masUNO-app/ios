@@ -201,6 +201,16 @@
         }
       }
     },
+    "Browse without an account" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explorar sin cuenta"
+          }
+        }
+      }
+    },
     "You've left a lot of plans right after joining. You can join again soon." : {
       "localizations" : {
         "es" : {

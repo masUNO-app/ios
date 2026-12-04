@@ -101,9 +101,10 @@ final class MapAccessibilityUITests: XCTestCase {
         let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label ENDSWITH %@", "room for", "full"))
         XCTAssertEqual(rows.count, count)
 
-        // Opens the game: the sheet closes and the back button names the map.
+        // Opens the game's detail. Not by its back button: on the open iPhone Duo the detail's back
+        // button sits in the side column, not a navigation bar.
         rows.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars.buttons["Map"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Who's going"].waitForExistence(timeout: 10))
     }
 
     /// A full plan stays on the map, grey and tagged "Full". Its popup offers a spot alert and
