@@ -313,6 +313,7 @@ final class EventMapViewModel {
     /// if that would leave part of the popup outside `area` (in the map's points: the safe area,
     /// and one side of the fold on a partially open iPhone Duo), pans a little more to bring it in.
     func reveal(_ event: Game, mapSize: CGSize = .zero, area: CGRect = .null, popupWidth: CGFloat = 0) {
+        pendingPopupFit = event.id
         let span = visibleRegion?.span ?? University.mapSpan
         var center = CLLocationCoordinate2D(
             latitude: event.coordinate.latitude + span.latitudeDelta * 0.13,
@@ -338,6 +339,16 @@ final class EventMapViewModel {
         let x = lowest <= highest ? min(max(pin.x, lowest), highest) : area.midX
         let top = pin.y - popupLift - popup.height
         return CGVector(dx: x - pin.x, dy: max(0, area.minY + 8 - top))
+    }
+
+    /// The popup whose pan is under way: once the camera settles, the map checks it landed inside
+    /// the area and nudges it the rest of the way (`EventMapView.fitPopup`).
+    private var pendingPopupFit: UUID?
+
+    /// The popup to check after this pan, once: a later drag is left alone.
+    func takePendingPopupFit() -> UUID? {
+        defer { pendingPopupFit = nil }
+        return pendingPopupFit
     }
 
     /// The games behind the group pin you tapped, listed in a sheet.

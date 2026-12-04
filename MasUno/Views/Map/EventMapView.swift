@@ -337,7 +337,9 @@ struct EventMapView: View {
         @Bindable var viewModel = viewModel
 
         // Native selection: tap a pin to select, tap empty map to dismiss the popup.
-        return Map(position: $viewModel.position, selection: $viewModel.selectedID) {
+        // The reader measures where a popup's pin really landed after a pan (`fitPopup`).
+        return MapReader { proxy in
+        Map(position: $viewModel.position, selection: $viewModel.selectedID) {
             if let mock = LocationService.mockCoordinate {
                 Annotation("You", coordinate: mock, anchor: .center) {
                     UserPin(name: store.profile?.fullName ?? "")
@@ -400,10 +402,35 @@ struct EventMapView: View {
         }
         .onMapCameraChange(frequency: .onEnd) { context in
             viewModel.cameraSettled(on: context.region)
+            fitPopup(proxy: proxy, camera: context.camera)
         }
         .ignoresSafeArea()
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mapFrame = $0 }
-        .onGeometryChange(for: CGRect?.self) { $0.activeFold } action: { fold = $0 }    }
+        .onGeometryChange(for: CGRect?.self) { $0.activeFold } action: { fold = $0 }
+        }
+    }
+
+    /// Once the pan that opened a popup settles, checks where its pin really is and, if the popup
+    /// still crosses the edge of `popupArea` (the fold on a partially open iPhone Duo, the side
+    /// bar), pans by exactly the points missing. `reveal` estimates the pan in degrees, and MapKit
+    /// fits the region it's given to the safe area, so on a wide map it can land 10% short. The
+    /// camera keeps its zoom. Only after a reveal, never after someone drags the map.
+    private func fitPopup(proxy: MapProxy, camera: MapCamera) {
+        guard let id = viewModel.takePendingPopupFit(), id == viewModel.selectedID, let event = store.game(id),
+              !popupArea.isNull, let pin = proxy.convert(event.coordinate, to: .local) else { return }
+        let shift = EventMapViewModel.popupShift(
+            pin: pin, popup: CGSize(width: popupWidth, height: viewModel.popupHeight), within: popupArea
+        )
+        guard abs(shift.dx) > 1 || shift.dy > 1,
+              let here = proxy.convert(pin, from: .local),
+              let there = proxy.convert(CGPoint(x: pin.x - shift.dx, y: pin.y - shift.dy), from: .local)
+        else { return }
+        // Moving the pin by `shift` moves the camera to what's now `shift` the other way.
+        var moved = camera
+        moved.centerCoordinate.latitude += there.latitude - here.latitude
+        moved.centerCoordinate.longitude += there.longitude - here.longitude
+        withAnimation(.cameraMove) { viewModel.position = .camera(moved) }
+    }
 
     private var mapSize: CGSize { mapFrame.size }
 
