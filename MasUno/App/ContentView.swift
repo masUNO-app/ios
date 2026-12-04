@@ -46,6 +46,8 @@ struct ContentView: View {
         .environment(appearance)
         .environment(\.locale, language.locale)
         .environment(\.currentUserID, store.profile?.id)
+        .environment(\.viewerCampus, store.campus?.shortName)
+        .environment(\.viewerCountry, store.campus?.country)
         .tint(Theme.accent)
         // SF Pro Rounded throughout (SPEC §7.7.2, R7-10).
         .fontDesign(.rounded)
@@ -149,7 +151,7 @@ struct ContentView: View {
         switch appViewModel.sheet {
         case .gameForm(let id): if let id { ids.insert(id) }
         case .playAgain(let id): ids.insert(id)
-        case .practicePlan, nil: break
+        case .practicePlan, .onlineGameForm, nil: break
         }
         store.retainGames(ids)
     }
@@ -216,6 +218,7 @@ struct ContentView: View {
         .sheet(item: $appViewModel.sheet) { sheet in
             switch sheet {
             case .gameForm(let id): GameFormSheet(editing: id.flatMap { store.game($0) })
+            case .onlineGameForm: GameFormSheet(startsOnline: true)
             case .playAgain(let id): GameFormSheet(template: store.game(id))
             case .practicePlan(let plan): GameFormSheet(practice: plan)
             }

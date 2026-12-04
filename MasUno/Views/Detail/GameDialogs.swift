@@ -12,6 +12,13 @@ extension View {
         modifier(CancelGameDialog(game: game, onCancelled: onCancelled))
     }
 
+    /// "Count me in" on an online lobby in another country: "This lobby is in Mexico. Players far
+    /// away often get high ping. Join anyway?" → **Join anyway** / **Cancel**. `onJoin` runs once
+    /// you confirm.
+    func farAwayJoinDialog(_ game: Binding<Game?>, onJoin: @escaping (Game) -> Void) -> some View {
+        modifier(FarAwayJoinDialog(game: game, onJoin: onJoin))
+    }
+
     /// Figma "Block": "Block Ricardo?" (SPEC §7.6.6). Blocking hides them right away.
     func blockDialog(_ person: Binding<PersonSummary?>, onBlocked: @escaping () -> Void = {}) -> some View {
         modifier(BlockDialog(person: person, onBlocked: onBlocked))
@@ -27,9 +34,37 @@ private struct LeaveGameDialog: ViewModifier {
             DialogCard(
                 systemImage: "rectangle.portrait.and.arrow.right", tone: .destructive,
                 title: Text("Leave \(game.title)?"),
-                message: Text("Your spot opens up for someone else and \(game.host.firstName) gets a heads-up. You'll leave the group chat too."),
+                message: message(for: game),
                 confirm: .init("Leave plan") { Task { await store.leave(game.id) } },
                 cancel: .init("Stay in")
+            )
+        }
+    }
+}
+
+extension LeaveGameDialog {
+    /// Says when this leave would start a join lockout (`JoinLockout`): a 4th quick leave today.
+    private func message(for game: Game) -> Text {
+        let base = Text("Your spot opens up for someone else and \(game.host.firstName) gets a heads-up. You'll leave the group chat too.")
+        guard let lock = store.lockoutIfLeaving(game) else { return base }
+        let wait = JoinLockout.label(for: lock)
+        return base + Text(verbatim: "\n\n") + Text("You've left a lot of plans right after joining. Leave now and you'll wait \(wait) before you can join another.")
+    }
+}
+
+private struct FarAwayJoinDialog: ViewModifier {
+    @Binding var game: Game?
+    var onJoin: (Game) -> Void
+
+    func body(content: Content) -> some View {
+        content.dialog(item: $game) { game in
+            let country = game.hostCountryName ?? ""
+            DialogCard(
+                systemImage: "wifi.exclamationmark", tone: .tinted(Color(.person2)),
+                title: Text("Join anyway?"),
+                message: Text("This lobby is in \(country). Players far away often get high ping."),
+                confirm: .init("Join anyway") { onJoin(game) },
+                cancel: .init("Cancel")
             )
         }
     }

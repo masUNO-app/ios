@@ -45,6 +45,21 @@ final class EventMapViewModel {
         }
     }
 
+    /// The two maps behind the map-mode button: the real map of in-person plans, or the drawn
+    /// Online view of online lobbies by country and city.
+    enum MapMode: String {
+        case inPerson, online
+    }
+
+    static let mapModeKey = "mapMode"
+
+    /// Which map is up. The app remembers the last one.
+    var mapMode: MapMode = MapMode(rawValue: UserDefaults.standard.string(forKey: EventMapViewModel.mapModeKey) ?? "") ?? .inPerson {
+        didSet { UserDefaults.standard.set(mapMode.rawValue, forKey: Self.mapModeKey) }
+    }
+
+    var isOnline: Bool { mapMode == .online }
+
     var searchText = ""
     /// Empty means "all sports".
     var sportFilter: Set<Activity> = []
@@ -52,6 +67,8 @@ final class EventMapViewModel {
     var distanceFilter = DistanceFilter.anywhere
     /// Only games starting in the next hour.
     var startingSoonOnly = false
+    /// Hides full plans, which otherwise stay on the map greyed out.
+    var openOnly = false
     var selectedID: UUID?
     /// The game whose popup is on the map. Lags behind `selectedID` while the popup shrinks away.
     private(set) var popupID: UUID?
@@ -74,8 +91,8 @@ final class EventMapViewModel {
 
     /// Everything the map draws for one render, computed once.
     struct MapFrame {
-        /// Joinable games, before search and filters.
-        let open: [Game]
+        /// Everything on the map, open and full, before search and filters.
+        let all: [Game]
         /// After search and filters: the pins, the chip and the search list.
         let filtered: [Game]
         /// Pins as drawn, in drawing order.
@@ -87,16 +104,32 @@ final class EventMapViewModel {
     /// One pass over the store for a whole render of the map, rather than one per use. Not kept
     /// between renders, so it can't outlive its inputs.
     func frame(in store: GameStore, now: Date, mapSize: CGSize) -> MapFrame {
-        let open = store.mapGames(now: now)
-        let filtered = filter(open, now: now)
+        let all = inPersonGames(in: store, now: now)
+        let filtered = filter(all, now: now)
         let groups = group(order(filtered, now: now), mapSize: mapSize)
-        return MapFrame(open: open, filtered: filtered, groups: groups, attendeeDemand: attendeePreview(from: groups))
+        return MapFrame(all: all, filtered: filtered, groups: groups, attendeeDemand: attendeePreview(from: groups))
     }
 
-    /// Games you can actually join: not cancelled, ended or full (SPEC §7.6.1), that match the
-    /// search and the filters.
+    /// Games on the map, not cancelled or ended (SPEC §7.6.1), that match the search and the
+    /// filters. Full ones stay, greyed out, unless "Only open plans" is on.
     func mapEvents(in store: GameStore, now: Date = .now) -> [Game] {
-        filter(store.mapGames(now: now), now: now)
+        filter(inPersonGames(in: store, now: now), now: now)
+    }
+
+    /// The real map's games: online plans are on the Online view instead.
+    private func inPersonGames(in store: GameStore, now: Date) -> [Game] {
+        store.mapGames(now: now).filter { !$0.place.isVirtual }
+    }
+
+    /// Online lobbies for the Online view, open and full, after the activity, day, "Starting
+    /// soon" and "Only open plans" filters. Search and distance are the real map's.
+    func onlineGames(in store: GameStore, now: Date = .now) -> [Game] {
+        let calendar = Calendar.current
+        let tomorrow = whenFilter == .tomorrow ? calendar.date(byAdding: .day, value: 1, to: now) : nil
+        return store.mapGames(now: now).filter { event in
+            event.place.isVirtual
+                && matchesFilter(event, now: now, calendar: calendar, tomorrow: tomorrow, limit: nil, origin: nil)
+        }
     }
 
     /// Pins in drawing order: MapKit draws later annotations on top, so bumped games go last.
@@ -116,7 +149,7 @@ final class EventMapViewModel {
         attendeePreview(from: pinGroups(in: store, now: now, mapSize: mapSize))
     }
 
-    /// The search list: games with a spot that just opened first, then the soonest.
+    /// The search list: games with a spot that just opened first, then the soonest, full ones last.
     func searchResults(in store: GameStore, now: Date = .now) -> [Game] {
         searchResults(from: mapEvents(in: store, now: now), now: now)
     }
@@ -125,17 +158,24 @@ final class EventMapViewModel {
     /// comparison, and positions are sorted rather than games, which are large to move. `sorted`
     /// is stable, so ties keep their order.
     func searchResults(from games: [Game], now: Date) -> [Game] {
-        let keys = games.map { ($0.isBumped(now: now) ? 0 : 1, $0.startsAt) }
+        let keys = games.map { ($0.isFull ? 2 : $0.isBumped(now: now) ? 0 : 1, $0.startsAt) }
         return games.indices.sorted { keys[$0] < keys[$1] }.map { games[$0] }
     }
 
-    /// Bumped games last, otherwise in the order given.
+    /// Full games first, so they draw under the rest; bumped games last, on top; otherwise in
+    /// the order given.
     private func order(_ games: [Game], now: Date) -> [Game] {
-        var calm: [Game] = [], bumped: [Game] = []
+        var full: [Game] = [], calm: [Game] = [], bumped: [Game] = []
         for game in games {
-            if game.isBumped(now: now) { bumped.append(game) } else { calm.append(game) }
+            if game.isFull {
+                full.append(game)
+            } else if game.isBumped(now: now) {
+                bumped.append(game)
+            } else {
+                calm.append(game)
+            }
         }
-        return calm + bumped
+        return full + calm + bumped
     }
 
     /// Pins closer than this on screen cover most of each other's head, so they share a pin.
@@ -192,21 +232,22 @@ final class EventMapViewModel {
     }
 
     /// "Today, 7:35 PM · 0.4 km · room for 4". The distance is left out when there's nowhere to measure
-    /// from; a virtual plan says "Virtual" instead, since its pin is only the campus.
+    /// from; a virtual plan says "Virtual" (or "Online · IIT") instead, since its pin is only the campus.
     func resultLine(for game: Game) -> String {
         var parts = [EventFormat.shortDayAndTime(game.startsAt)]
         if game.place.isVirtual {
-            parts.append(game.place.displayName)
+            parts.append(game.placeLabel(viewerCampus: campus?.shortName))
         } else if let origin = userCoordinate {
             parts.append(EventFormat.distance(from: origin, to: game.coordinate))
         }
-        parts.append(String.app("room for \(game.spotsLeft)"))
+        parts.append(game.isFull ? String.app("full") : String.app("room for \(game.spotsLeft)"))
         return parts.joined(separator: " · ")
     }
 
     /// How many filters are on, for the badge on the Filter button.
     var activeFilterCount: Int {
-        sportFilter.count + (whenFilter == .anyTime ? 0 : 1) + (distanceFilter == .anywhere ? 0 : 1) + (startingSoonOnly ? 1 : 0)
+        sportFilter.count + (whenFilter == .anyTime ? 0 : 1) + (distanceFilter == .anywhere ? 0 : 1)
+            + (startingSoonOnly ? 1 : 0) + (openOnly ? 1 : 0)
     }
 
     var filterLabel: String {
@@ -272,6 +313,7 @@ final class EventMapViewModel {
     /// if that would leave part of the popup outside `area` (in the map's points: the safe area,
     /// and one side of the fold on a partially open iPhone Duo), pans a little more to bring it in.
     func reveal(_ event: Game, mapSize: CGSize = .zero, area: CGRect = .null, popupWidth: CGFloat = 0) {
+        pendingPopupFit = event.id
         let span = visibleRegion?.span ?? University.mapSpan
         var center = CLLocationCoordinate2D(
             latitude: event.coordinate.latitude + span.latitudeDelta * 0.13,
@@ -297,6 +339,16 @@ final class EventMapViewModel {
         let x = lowest <= highest ? min(max(pin.x, lowest), highest) : area.midX
         let top = pin.y - popupLift - popup.height
         return CGVector(dx: x - pin.x, dy: max(0, area.minY + 8 - top))
+    }
+
+    /// The popup whose pan is under way: once the camera settles, the map checks it landed inside
+    /// the area and nudges it the rest of the way (`EventMapView.fitPopup`).
+    private var pendingPopupFit: UUID?
+
+    /// The popup to check after this pan, once: a later drag is left alone.
+    func takePendingPopupFit() -> UUID? {
+        defer { pendingPopupFit = nil }
+        return pendingPopupFit
     }
 
     /// The games behind the group pin you tapped, listed in a sheet.
@@ -385,6 +437,7 @@ final class EventMapViewModel {
         whenFilter = .anyTime
         distanceFilter = .anywhere
         startingSoonOnly = false
+        openOnly = false
     }
 
     /// "Look farther away" on an empty map: drop the distance limit and zoom out.
@@ -416,10 +469,13 @@ final class EventMapViewModel {
             return
         }
         let id: UUID? = switch UserDefaults.standard.string(forKey: "screen") {
-        case "popup", "guest-popup": MockFixtures.GameID.open
+        // `join-locked`: the same, with joining locked for 5 minutes ("Join in 4:59").
+        case "popup", "guest-popup", "join-locked", "leave-warning": MockFixtures.GameID.open
         case "popup-saved": MockFixtures.GameID.lastSpot
         // Auto-repost: the game a player just left, back at the top with "A spot just opened".
         case "popup-bumped": MockFixtures.GameID.bumped
+        // A full game: grey pin, "Alert me" instead of "Count me in".
+        case "popup-full": MockFixtures.GameID.full
         default: nil
         }
         guard let id else { return }
@@ -474,6 +530,7 @@ final class EventMapViewModel {
     ) -> Bool {
         guard sportFilter.isEmpty || sportFilter.contains(event.activity) else { return false }
         if startingSoonOnly, !event.isSoon(now: now) { return false }
+        if openOnly, event.isFull { return false }
         switch whenFilter {
         case .anyTime: break
         case .today: if !calendar.isDate(event.startsAt, inSameDayAs: now) { return false }

@@ -7,7 +7,7 @@ import Supabase
 final class LiveGameRepository: GameRepository {
     private let client: SupabaseClient
     private let activities: ActivityCatalog
-    private static let logger = Logger(subsystem: "com.masuno.app", category: "GameChanges")
+    private nonisolated static let logger = Logger(subsystem: "com.masuno.app", category: "GameChanges")
 
     init(client: SupabaseClient, activities: ActivityCatalog) {
         self.client = client
@@ -21,7 +21,6 @@ final class LiveGameRepository: GameRepository {
                 .is("cancelled_at", value: nil)
                 .gt("ends_at", value: ServerTime.string(from: now))
                 .lt("starts_at", value: ServerTime.string(from: now.addingTimeInterval(GameDraft.postingWindow)))
-                .gt("spots_left", value: 0)
                 .order("sort_at", ascending: false)
                 .execute().value
         }
@@ -32,6 +31,16 @@ final class LiveGameRepository: GameRepository {
         try await liveRequest {
             let rows: [GuestGameRow] = try await client.rpc("guest_games", params: GuestGamesParams(campus: campus))
                 .execute().value
+            await activities.loadIfNeeded()
+            return rows.map { $0.game(activity: activities.activity(slug:)) }
+        }
+    }
+
+    /// `guest_online_games` runs as the anon role too. A server before it (prod until the merge)
+    /// answers that there's no such function; then a guest just has no online plans.
+    func fetchGuestOnlineGames() async throws -> [Game] {
+        try await liveRequest {
+            let rows: [GuestGameRow] = try await client.rpc("guest_online_games").execute().value
             await activities.loadIfNeeded()
             return rows.map { $0.game(activity: activities.activity(slug:)) }
         }
@@ -103,6 +112,20 @@ final class LiveGameRepository: GameRepository {
 
     func updateGame(id: UUID, _ draft: GameDraft) async throws -> Game {
         try await write("update_game", GameDraftParams(id: id, draft))
+    }
+
+    /// `join_info`: null unless you host the plan or are going.
+    func joinInfo(gameID: UUID) async throws -> String? {
+        try await liveRequest {
+            try await client.rpc("join_info", params: GameRotationParams(gameID: gameID)).execute().value
+        }
+    }
+
+    /// `set_join_info`: the host's; null or blank clears them.
+    func setJoinInfo(gameID: UUID, _ info: String?) async throws -> String? {
+        try await liveRequest {
+            try await client.rpc("set_join_info", params: SetJoinInfoParams(gameID: gameID, info: info)).execute().value
+        }
     }
 
     /// `game_rotation`: the rounds, and the groups of each round that's out. The server picks a
@@ -205,21 +228,42 @@ final class LiveGameRepository: GameRepository {
         }
     }
 
-    /// Yields once per ping on the campus's games channel. The stream ends if the channel can't
-    /// connect, so `GameStore` re-opens it.
-    func changes(campus: UUID) -> AsyncStream<GameChanges> {
+    func fetchOnlineMapPlaces() async throws -> [OnlineMapPlace] {
+        try await liveRequest {
+            let rows: [OnlineMapPlaceRow] = try await client.from("online_map_places").select().execute().value
+            return rows.compactMap(\.place)
+        }
+    }
+
+    /// Yields once per ping on the region's games channel (the campus's, before regions) and on
+    /// `online:games`, where every online plan pings. The stream ends if a channel can't connect or
+    /// drops, so `GameStore` re-opens both. A server before the Online view refuses `online:games`;
+    /// then only the region's channel is kept.
+    func changes(campus: University) -> AsyncStream<GameChanges> {
         let client = client
+        let region = campus.regionName.map { gamesChannelName(region: $0) } ?? gamesChannelName(campus: campus.id)
+        // Only a server with the Online view says which country a campus is in.
+        let names = campus.country == nil ? [region] : [region, onlineGamesChannelName]
         return AsyncStream { continuation in
             let listener = Task {
-                let channel = client.channel(gamesChannelName(campus: campus)) { $0.isPrivate = true }
-                let pings = channel.broadcastStream(event: "changed")
-                do {
-                    try await channel.subscribeWithError()
-                    for await message in pings { continuation.yield(Self.changes(in: message)) }
-                } catch {
-                    Self.logger.error("Games channel didn't connect: \(error.localizedDescription, privacy: .public)")
+                await withTaskGroup(of: Void.self) { group in
+                    for name in names {
+                        group.addTask {
+                            let channel = client.channel(name) { $0.isPrivate = true }
+                            let pings = channel.broadcastStream(event: "changed")
+                            do {
+                                try await channel.subscribeWithError()
+                                for await message in pings { continuation.yield(Self.changes(in: message)) }
+                            } catch {
+                                Self.logger.error("Games channel \(name, privacy: .public) didn't connect: \(error.localizedDescription, privacy: .public)")
+                            }
+                            await client.removeChannel(channel)
+                        }
+                    }
+                    // One channel ending ends the stream, so both are opened again together.
+                    await group.next()
+                    group.cancelAll()
                 }
-                await client.removeChannel(channel)
                 continuation.finish()
             }
             continuation.onTermination = { _ in listener.cancel() }
@@ -227,7 +271,7 @@ final class LiveGameRepository: GameRepository {
     }
 
     /// `{"ids": [...]}`, or `{}` when the server had too many to list.
-    private static func changes(in message: JSONObject) -> GameChanges {
+    private nonisolated static func changes(in message: JSONObject) -> GameChanges {
         guard let ids = message["payload"]?.objectValue?["ids"]?.arrayValue else { return .unlisted }
         return .games(Set(ids.compactMap { $0.stringValue.flatMap(UUID.init(uuidString:)) }))
     }

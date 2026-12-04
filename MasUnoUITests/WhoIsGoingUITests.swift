@@ -24,3 +24,21 @@ final class WhoIsGoingUITests: XCTestCase {
         }
     }
 }
+
+/// Join details on Event detail: the round night you're in shows its Discord, with Copy.
+final class JoinInfoUITests: XCTestCase {
+    @MainActor
+    func testJoinDetailsShowWithCopyForThePeopleGoing() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-liveAuth", "NO", "-esports", "YES", "-mockLocation", "YES", "-screen", "detail-rounds",
+                               "-notificationSettingsDelay", "60",
+                               "-appLanguage", "system", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+
+        scrollToHittable(app.buttons["copy-join-info"], in: app, "Copy beside the join details")
+        let details = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "tec-esports")).firstMatch
+        XCTAssertTrue(details.exists, "The round night's Discord")
+    }
+}

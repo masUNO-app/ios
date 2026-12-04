@@ -65,4 +65,9 @@ extension EnvironmentValues {
     /// The signed-in person's ID, so tokens can draw them in `Theme.you`. Map annotations don't
     /// inherit the environment, so the map passes it in again.
     @Entry var currentUserID: UUID?
+    /// The short name of the campus you're on (or browsing), so a card names another school's
+    /// plans ("IIT · Valorant · …") and not your own. Map annotations get it passed in again.
+    @Entry var viewerCampus: String?
+    /// Your campus's country ("us"), so a card tags an online lobby from another country "Far away".
+    @Entry var viewerCountry: String?
 }

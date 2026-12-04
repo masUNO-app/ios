@@ -5,6 +5,8 @@ import Foundation
 nonisolated enum DomainError: Error, Hashable, Sendable {
     // Raised by RPCs.
     case full, cancelled, ended, blocked, notFound, notAllowed
+    /// Joining is locked for a while after leaving too many plans right after joining them.
+    case joinLocked
     case limitReached, capacityBelowGoing
     case invalidTime, invalidText, invalidInput
     case notAuthenticated, suspended, pendingApproval
@@ -33,6 +35,7 @@ nonisolated enum DomainError: Error, Hashable, Sendable {
     init(serverCode: String) {
         self = switch serverCode {
         case "full": .full
+        case "join_locked": .joinLocked
         case "cancelled": .cancelled
         case "ended": .ended
         case "blocked": .blocked
@@ -61,6 +64,7 @@ nonisolated enum DomainError: Error, Hashable, Sendable {
     @MainActor var message: String {
         switch self {
         case .full: String.app("Someone just took the last spot.")
+        case .joinLocked: String.app("You've left a lot of plans right after joining. You can join again soon.")
         case .cancelled: String.app("This plan was cancelled.")
         case .ended: String.app("This plan has wrapped")
         case .blocked: String.app("Someone you blocked is going.")

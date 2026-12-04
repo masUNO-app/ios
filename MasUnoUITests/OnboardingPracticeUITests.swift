@@ -39,5 +39,30 @@ final class OnboardingPracticeUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Practice round done"].waitForExistence(timeout: 20), "Make it official says the practice is done")
         XCTAssertTrue(app.buttons["Create account"].exists)
+
+        // Not ready to sign up: browse instead.
+        app.buttons["Browse without an account"].tap()
+        assertBrowsingAsGuest(app)
+    }
+
+    /// Welcome offers browsing without an account, beside "I already have an account".
+    @MainActor func testBrowsingWithoutAnAccountFromWelcome() {
+        let app = UITestApp.launch(screen: "onboarding-welcome")
+        defer { app.terminate() }
+
+        assertHittable(app.buttons["I already have an account"], "Welcome opens")
+        assertHittable(app.buttons["Browse without an account"], "Browsing sits beside it")
+        app.buttons["Browse without an account"].tap()
+        assertBrowsingAsGuest(app)
+    }
+
+    /// Picks a campus when asked (more than one is open), then lands on the guest map.
+    @MainActor private func assertBrowsingAsGuest(_ app: XCUIApplication) {
+        let browse = app.buttons["Browse plans"]
+        if browse.waitForExistence(timeout: 5) {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "@")).firstMatch.tap()
+            browse.tap()
+        }
+        XCTAssertTrue(app.buttons["Account"].waitForExistence(timeout: 20), "The guest map opens")
     }
 }

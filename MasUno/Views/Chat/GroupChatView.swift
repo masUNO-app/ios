@@ -421,7 +421,7 @@ struct GroupChatView: View {
                 Image(systemName: "calendar").accessibilityHidden(true)
             }
             Label {
-                Text(verbatim: event.place.displayName)
+                Text(verbatim: event.placeLabel(viewerCampus: store.campus?.shortName))
             } icon: {
                 if event.place.isVirtual {
                     Image(systemName: "globe").accessibilityHidden(true)

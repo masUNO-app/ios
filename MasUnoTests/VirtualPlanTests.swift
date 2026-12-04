@@ -62,6 +62,111 @@ struct VirtualPlanTests {
         _ = store
     }
 
+    /// "Virtual" at your own school, "Online · IIT" from another one in the region, whose pin it shares.
+    @Test func anOnlinePlanSaysWhichSchoolItsFrom() throws {
+        var game = try #require(MockFixtures.world(now: .now).games.first { $0.id == MockFixtures.GameID.open })
+        let court = game.place.name
+        #expect(game.placeLabel(viewerCampus: "DePaul") == court)
+        game.place = .virtual(at: MockFixtures.tec.center)
+        #expect(game.placeLabel(viewerCampus: "Tec") == "Virtual")
+        game.hostSchool = "IIT"
+        #expect(game.placeLabel(viewerCampus: "IIT") == "Virtual")
+        #expect(game.placeLabel(viewerCampus: "DePaul") == "Online · IIT")
+    }
+
+    /// Online plans leave the real map for the Online view, where the activity filter applies too.
+    @Test func onlinePlansAreOnTheOnlineViewNotTheMap() async throws {
+        let (store, _) = await store()
+        let form = GameFormViewModel()
+        let valorant = try #require(store.postableActivities.first { $0.slug == "valorant" })
+        form.sport = valorant
+        form.isVirtual = true
+        form.name = "Ranked from home"
+        form.day = form.dayOptions[1]
+        #expect(await form.save(in: store))
+        let posted = try #require(store.lastCreatedID)
+
+        let vm = EventMapViewModel()
+        vm.setCampus(MockFixtures.tec)
+        #expect(vm.mapEvents(in: store).allSatisfy { !$0.place.isVirtual })
+        let online = vm.onlineGames(in: store)
+        #expect(online.contains { $0.id == posted })
+        #expect(online.allSatisfy { $0.place.isVirtual })
+
+        vm.sportFilter = [valorant]
+        #expect(vm.onlineGames(in: store).allSatisfy { $0.activity == valorant })
+        vm.sportFilter = [try #require(store.postableActivities.first { $0.slug == "smash" })]
+        #expect(!vm.onlineGames(in: store).contains { $0.id == posted })
+    }
+
+    /// Bubbles count each country's and city's open lobbies; a lobby whose host campus the server
+    /// doesn't name (the demo campus) counts at home.
+    @Test func lobbiesAreCountedByCountryAndCity() throws {
+        var games = MockFixtures.world(now: .now, esports: true).games.filter(\.place.isVirtual)
+        var hidden = try #require(games.first)
+        hidden.hostCountry = nil
+        hidden.hostCity = nil
+        games.append(Game(
+            id: UUID(), host: hidden.host, activity: hidden.activity, title: "Demo lobby", startsAt: hidden.startsAt,
+            durationMinutes: 60, endsAt: hidden.endsAt, capacity: 5, goingCount: 1, place: hidden.place,
+            autoRepost: true, createdAt: .now, hasBlockedAttendee: false
+        ))
+        let lobbies = OnlineLobbies(places: MockFixtures.onlinePlaces, games: games, homeCountry: "mx", homeCity: "monterrey")
+        let us = try #require(lobbies.place("us")), chicagoland = try #require(lobbies.place("chicagoland"))
+        let mx = try #require(lobbies.place("mx")), monterrey = try #require(lobbies.place("monterrey"))
+        #expect(lobbies.count(in: us) == 2)
+        #expect(lobbies.count(in: chicagoland) == 2)
+        #expect(lobbies.count(in: mx) == 3)
+        #expect(lobbies.count(in: monterrey) == 3)
+        #expect(lobbies.cities(in: "us").map(\.id) == ["chicagoland"])
+        #expect(lobbies.busiest(lobbies.countries) == 3)
+    }
+
+    /// A full lobby is listed in its city but not counted on the bubbles, which say how many
+    /// you can still join.
+    @Test func fullLobbiesAreListedButNotCounted() throws {
+        var games = MockFixtures.world(now: .now, esports: true).games.filter(\.place.isVirtual)
+        let index = try #require(games.firstIndex { $0.id == MockFixtures.GameID.onlineIIT })
+        games[index].goingCount = games[index].capacity
+        let lobbies = OnlineLobbies(places: MockFixtures.onlinePlaces, games: games, homeCountry: "mx", homeCity: "monterrey")
+        let us = try #require(lobbies.place("us")), chicagoland = try #require(lobbies.place("chicagoland"))
+        #expect(lobbies.games(in: chicagoland).count == 2)
+        #expect(lobbies.count(in: chicagoland) == 1)
+        #expect(lobbies.count(in: us) == 1)
+        #expect(lobbies.openCount == games.count - 1)
+    }
+
+    /// A lobby from another country is far away; one at home, an in-person plan, or one whose
+    /// country isn't known isn't.
+    @Test func aLobbyInAnotherCountryIsFarAway() throws {
+        let world = MockFixtures.world(now: .now, esports: true)
+        let chicago = try #require(world.games.first { $0.id == MockFixtures.GameID.onlineIIT })
+        let monterrey = try #require(world.games.first { $0.id == MockFixtures.GameID.onlineTec })
+        #expect(chicago.isFarAway(from: "mx"))
+        #expect(!chicago.isFarAway(from: "us"))
+        #expect(!monterrey.isFarAway(from: "mx"))
+        #expect(!chicago.isFarAway(from: nil))
+        var court = try #require(world.games.first { $0.id == MockFixtures.GameID.open })
+        court.hostCountry = "us"
+        #expect(!court.isFarAway(from: "mx"))
+        #expect(chicago.farAwayLine == "Far away · United States · may lag")
+    }
+
+    /// The camera opens on your country, and "World" never zooms in closer than half the world.
+    @Test func theOnlineViewOpensOnYourCountry() throws {
+        let model = OnlineMapViewModel()
+        let mexico = try #require(MockFixtures.onlinePlaces.first { $0.id == "mx" })
+        model.sizeChanged(CGSize(width: 402, height: 874), home: mexico)
+        #expect(model.camera.center == mexico.point)
+        #expect(abs(model.camera.width - 402 / 0.22) < 0.5)
+        let world = model.worldCamera(MockFixtures.onlinePlaces.filter { $0.kind == .country })
+        #expect(world.width <= 402 / 0.45 + 0.5 && world.width >= model.minimumWidth)
+        model.showCountry(mexico, cities: [])
+        #expect(model.openCountry == "mx")
+        model.recenter(home: mexico)
+        #expect(model.level == .countries)
+    }
+
     /// A new plan sends `p_is_virtual` only when it's virtual; an edit always does, since leaving it
     /// out keeps the plan virtual.
     @Test func paramsSayVirtualWhenTheyHaveTo() throws {
@@ -117,5 +222,74 @@ struct VirtualPlanTests {
         #expect(ActivitySearch.completion(of: "Valorant", to: "Valorant") == nil)
         #expect(ActivitySearch.completion(of: "rant", to: "Valorant") == nil)
         #expect(ActivitySearch.completion(of: "", to: "Valorant") == nil)
+    }
+}
+
+/// Join details (party code, Discord): set with a new online plan, read only by the people going,
+/// and checked like notes.
+@MainActor
+struct JoinInfoTests {
+    private func store() async -> (GameStore, MockBackend) {
+        let backend = MockBackend(esports: true)
+        let store = GameStore(
+            games: backend, profiles: backend, safety: backend, chat: backend, catalog: backend,
+            defaults: UserDefaults(suiteName: "JoinInfoTests.\(UUID().uuidString)")!
+        )
+        await store.load()
+        return (store, backend)
+    }
+
+    private func onlinePlan(in store: GameStore) throws -> GameFormViewModel {
+        let form = GameFormViewModel()
+        form.sport = try #require(store.postableActivities.first { $0.slug == "valorant" })
+        form.isVirtual = true
+        form.name = "Need a 5th"
+        form.day = form.dayOptions[1]
+        return form
+    }
+
+    @Test func aNewOnlinePlanKeepsItsJoinDetails() async throws {
+        let (store, _) = await store()
+        let form = try onlinePlan(in: store)
+        form.joinInfo = "  Party code 7XK2  "
+        #expect(await form.save(in: store))
+        let id = try #require(store.lastCreatedID)
+        #expect(store.joinInfoByGame[id] == "Party code 7XK2")
+
+        // An edit starts from them and only sends a change.
+        let edit = GameFormViewModel(editing: try #require(store.game(id)))
+        await edit.loadJoinInfo(from: store)
+        #expect(edit.joinInfo == "Party code 7XK2")
+        edit.joinInfo = ""
+        #expect(await edit.save(in: store))
+        #expect(store.joinInfoByGame[id] == nil)
+    }
+
+    @Test func joinDetailsFollowTheTextRules() async throws {
+        let (store, _) = await store()
+        let form = try onlinePlan(in: store)
+        form.joinInfo = "join at https://example.com"
+        #expect(!(await form.save(in: store)))
+        #expect(form.joinInfoError != nil)
+        #expect(form.firstInvalidField == .joinInfo)
+        form.joinInfo = String(repeating: "a", count: GameDraft.joinInfoLimit + 10)
+        #expect(form.joinInfo.count == GameDraft.joinInfoLimit)
+    }
+
+    @Test func onlyThePeopleGoingReadThem() async throws {
+        let (store, _) = await store()
+        // You're in the round night: its Discord shows.
+        await store.loadJoinInfo(MockFixtures.GameID.roundNight)
+        #expect(store.joinInfoByGame[MockFixtures.GameID.roundNight] == MockFixtures.joinInfo[MockFixtures.GameID.roundNight])
+        // Not going: nothing is read.
+        await store.loadJoinInfo(MockFixtures.GameID.roundNightOpen)
+        #expect(store.joinInfoByGame[MockFixtures.GameID.roundNightOpen] == nil)
+    }
+
+    @Test func onlyTheHostSetsThem() async throws {
+        let (_, backend) = await store()
+        await #expect(throws: DomainError.notAllowed) {
+            try await backend.setJoinInfo(gameID: MockFixtures.GameID.roundNight, "mine now")
+        }
     }
 }

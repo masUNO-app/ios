@@ -24,6 +24,8 @@ struct GameCard<Accessory: View, Actions: View>: View {
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var actions: Actions
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.viewerCampus) private var viewerCampus
+    @Environment(\.viewerCountry) private var viewerCountry
     /// The sport emoji in the header: 18 pt at the default size, growing with the host line.
     @ScaledMetric(relativeTo: .footnote) private var emojiSize: CGFloat = 18
 
@@ -71,7 +73,9 @@ struct GameCard<Accessory: View, Actions: View>: View {
     private var summary: some View {
         let element = Color.clear
             .accessibilityElement()
-            .accessibilityLabel(Text(verbatim: event.cardSummary(status: status, time: time, lineup: lineup)))
+            .accessibilityLabel(Text(verbatim: event.cardSummary(
+                status: status, time: time, lineup: lineup, viewerCampus: viewerCampus, viewerCountry: viewerCountry
+            )))
             .accessibilityActions {
                 ForEach(shortcuts) { shortcut in
                     Button(shortcut.name, action: shortcut.perform)
@@ -97,7 +101,7 @@ struct GameCard<Accessory: View, Actions: View>: View {
                 Text(event.activity.emoji)
                     .font(.system(size: emojiSize))
                     .saturation(isMuted ? 0 : 1)
-                Text(verbatim: event.hostLine)
+                Text(verbatim: event.hostLine(viewerCampus: viewerCampus))
                     .font(.rounded(.footnote))
                     .lineLimit(lineLimit(1))
             }
@@ -143,6 +147,9 @@ struct GameCard<Accessory: View, Actions: View>: View {
                 Text(verbatim: event.place.name)
             } icon: {
                 PlaceIcon(size: 17)
+            }
+            if event.isFarAway(from: viewerCountry) {
+                FarAwayTag(event: event)
             }
         }
         .font(.rounded(.subheadline))
@@ -192,6 +199,41 @@ private struct FocusesSummary: ViewModifier {
     }
 }
 
+/// "Far away · Mexico · may lag", on a card for an online lobby in another country.
+struct FarAwayTag: View {
+    var event: Game
+
+    var body: some View {
+        Label {
+            HStack(spacing: 6) {
+                Text("Far away")
+                    .font(.rounded(.caption, .bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(Color(.person2).opacity(0.35), in: .capsule)
+                Text(verbatim: event.farAwayCountryLine)
+                    .foregroundStyle(Theme.muted)
+            }
+        } icon: {
+            Image(systemName: "wifi.exclamationmark").accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: event.farAwayLine))
+    }
+}
+
+extension Game {
+    /// "Mexico · may lag".
+    var farAwayCountryLine: String {
+        String.app("\(hostCountryName ?? "") · may lag")
+    }
+
+    /// "Far away · Mexico · may lag".
+    var farAwayLine: String {
+        String.app("Far away") + " · " + farAwayCountryLine
+    }
+}
+
 /// A VoiceOver action on a card's summary, for a button on the card (A11Y-26).
 struct GameCardShortcut: Identifiable {
     var name: String
@@ -203,8 +245,11 @@ extension Game {
     /// A card in one VoiceOver stop: "After-work hoops, Basketball, Hosted by Alex R., Room for 4 more,
     /// Today, 7:35 PM, starts in 35 min, Tec basketball courts, Alex R., Ricardo T., and 4 open spots".
     /// Commas instead of the card's "·", which VoiceOver reads without a pause.
-    func cardSummary(status: String, time: String, lineup: Lineup) -> String {
-        [title, hostLine, status, time, place.name, lineup.accessibilityLabel]
+    func cardSummary(
+        status: String, time: String, lineup: Lineup, viewerCampus: String? = nil, viewerCountry: String? = nil
+    ) -> String {
+        [title, hostLine(viewerCampus: viewerCampus), status, time, placeLabel(viewerCampus: viewerCampus),
+         isFarAway(from: viewerCountry) ? farAwayLine : "", lineup.accessibilityLabel]
             .map { $0.replacingOccurrences(of: " · ", with: ", ").replacingOccurrences(of: "\n", with: ", ") }
             .filter { !$0.isEmpty }
             .joined(separator: ", ")

@@ -20,6 +20,8 @@ final class AppViewModel {
 
     enum Sheet: Identifiable, Hashable {
         case gameForm(editing: UUID?)
+        /// "Host one" on the Online view: a new plan that starts as an online one.
+        case onlineGameForm
         /// "Run it back": a new game that starts from an earlier one's sport, place and details.
         case playAgain(UUID)
         /// "Keep this plan": the plan from onboarding's practice round, ready to post.
@@ -198,6 +200,12 @@ final class AppViewModel {
     func presentGameForm(editing id: UUID? = nil) {
         if isBrowsingAsGuest { return requireAccount(.host) }
         sheet = .gameForm(editing: id)
+    }
+
+    /// A new plan that starts online, in esports: "Host one" on the Online view.
+    func presentOnlineGameForm() {
+        if isBrowsingAsGuest { return requireAccount(.host) }
+        sheet = .onlineGameForm
     }
 
     func presentPlayAgain(_ id: UUID) {
@@ -456,7 +464,7 @@ final class AppViewModel {
         typealias IDs = MockFixtures.GameID
         let screen = UserDefaults.standard.string(forKey: "screen") ?? ""
         switch screen {
-        case "guest", "guest-popup", "guest-detail", "guest-prompt":
+        case "guest", "guest-popup", "guest-detail", "guest-prompt", "guest-online":
             await browseAsGuest(campus: launchCampus ?? MockFixtures.tec, store: store)
             if screen == "guest-detail" { path = [.game(IDs.open)] }
             if screen == "guest-prompt" { requireAccount(.join) }
@@ -530,6 +538,11 @@ final class AppViewModel {
             draft.title = "Primer regression game"
             draft.startsAt = .now.addingTimeInterval(7200)
             try? await store.createGame(draft)
+        // Three quick leaves today, then a plan just joined: its popup asks to leave, with the
+        // warning that a 4th would pause joining.
+        case "leave-warning":
+            try? await Task.sleep(for: .seconds(1))
+            await store.join(IDs.open)
         case "join":
             // "Count me in" on the map, once it has settled.
             try? await Task.sleep(for: .seconds(1.5))

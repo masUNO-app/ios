@@ -227,7 +227,7 @@ struct PillPair<Content: View>: View {
 /// Buttons side by side in equal widths, like an `HStack` of flexible pills. Its ideal width is
 /// the widest label's times the count, so `ViewThatFits` only picks it when no label would wrap:
 /// an `HStack` fits on the sum of its labels, then splits the space evenly and wraps the longer one.
-private struct EqualWidthRow: Layout {
+struct EqualWidthRow: Layout {
     var spacing: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

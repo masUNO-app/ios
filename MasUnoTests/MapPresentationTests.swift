@@ -96,6 +96,8 @@ struct MapPresentationTests {
     /// The map's search and filters before OPT-04, run per game, to check the faster pass against.
     private func legacyMapEvents(_ vm: EventMapViewModel, in store: GameStore, now: Date) -> [Game] {
         store.mapGames(now: now).filter { event in
+            // Online plans are on the Online view (1.0).
+            if event.place.isVirtual { return false }
             let query = vm.searchText.trimmingCharacters(in: .whitespaces)
             if !query.isEmpty, ![event.title, event.activity.name, event.place.name, event.host.firstName]
                 .contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return false }
@@ -150,13 +152,13 @@ struct MapPresentationTests {
 
         let frame = vm.frame(in: store, now: now, mapSize: size)
         #expect(!frame.filtered.isEmpty)
-        #expect(frame.open.map(\.id) == store.mapGames(now: now).map(\.id))
+        #expect(frame.all.map(\.id) == store.mapGames(now: now).map(\.id))
         #expect(frame.filtered.map(\.id) == vm.mapEvents(in: store, now: now).map(\.id))
         #expect(frame.filtered.map(\.id) == legacyMapEvents(vm, in: store, now: now).map(\.id))
         #expect(frame.groups.map { $0.games.map(\.id) } == vm.pinGroups(in: store, now: now, mapSize: size).map { $0.games.map(\.id) })
         #expect(frame.attendeeDemand.map(\.id) == vm.attendeePreviewGames(in: store, now: now, mapSize: size).map(\.id))
         #expect(vm.searchResults(from: frame.filtered, now: now).map(\.id) == vm.searchResults(in: store, now: now).map(\.id))
-        if setup == .filtered { #expect(frame.filtered.count < frame.open.count) }
+        if setup == .filtered { #expect(frame.filtered.count < frame.all.count) }
         if setup == .grouped || setup == .selected { #expect(frame.groups.contains { $0.games.count > 1 }) }
         if setup == .selected {
             let selected = try #require(frame.groups.first { $0.id == MockFixtures.GameID.open })
@@ -166,12 +168,52 @@ struct MapPresentationTests {
 
         // Before OPT-04: bumped pins were split out with two passes, and the search list sorted
         // with the key worked out in every comparison.
-        let legacyOrder = frame.filtered.filter { !$0.isBumped(now: now) } + frame.filtered.filter { $0.isBumped(now: now) }
+        // Full plans now draw first (under the rest) and list last.
+        let legacyOrder = frame.filtered.filter(\.isFull)
+            + frame.filtered.filter { !$0.isFull && !$0.isBumped(now: now) }
+            + frame.filtered.filter { !$0.isFull && $0.isBumped(now: now) }
         #expect(vm.pinOrder(in: store, now: now).map(\.id) == legacyOrder.map(\.id))
-        let legacySearch = frame.filtered.sorted {
-            ($0.isBumped(now: now) ? 0 : 1, $0.startsAt) < ($1.isBumped(now: now) ? 0 : 1, $1.startsAt)
-        }
+        let rank = { (game: Game) in game.isFull ? 2 : game.isBumped(now: now) ? 0 : 1 }
+        let legacySearch = frame.filtered.sorted { (rank($0), $0.startsAt) < (rank($1), $1.startsAt) }
         #expect(vm.searchResults(from: frame.filtered, now: now).map(\.id) == legacySearch.map(\.id))
+    }
+
+    /// Full plans stay on the map unless "Only open plans" is on, which counts as a filter and
+    /// resets with the rest.
+    @Test func onlyOpenPlansHidesFullOnes() {
+        let host = MockBackend().me
+        let now = Date.now
+        var full = game("Packed court", host: host, startsAt: now.addingTimeInterval(600))
+        full.goingCount = full.capacity
+        let games = [game("After-work hoops", host: host, startsAt: now.addingTimeInterval(600)), full]
+        let vm = EventMapViewModel()
+        #expect(vm.filter(games, now: now).count == 2)
+        #expect(vm.resultLine(for: full).hasSuffix("full"))
+        vm.openOnly = true
+        #expect(vm.filter(games, now: now).map(\.id) == [games[0].id])
+        #expect(vm.activeFilterCount == 1)
+        vm.resetFilters()
+        #expect(!vm.openOnly)
+        #expect(vm.activeFilterCount == 0)
+    }
+
+    @Test func joinLockoutCountdownAndLadder() {
+        let now = Date.now
+        #expect(JoinLockout.countdown(until: now.addingTimeInterval(299), now: now) == "4:59")
+        #expect(JoinLockout.countdown(until: now.addingTimeInterval(3600 + 65), now: now) == "1:01:05")
+        #expect(JoinLockout.countdown(until: now.addingTimeInterval(-5), now: now) == "0:00")
+        #expect((1...8).map(JoinLockout.duration(forStrike:)) == [0, 0, 0, 300, 900, 3600, 86_400, 86_400])
+    }
+
+    /// Full plans list after open ones, even a full one starting sooner.
+    @Test func fullPlansListLast() {
+        let host = MockBackend().me
+        let now = Date.now
+        var full = game("Packed court", host: host, startsAt: now.addingTimeInterval(300))
+        full.goingCount = full.capacity
+        let open = game("After-work hoops", host: host, startsAt: now.addingTimeInterval(3600))
+        let vm = EventMapViewModel()
+        #expect(vm.searchResults(from: [full, open], now: now).map(\.id) == [open.id, full.id])
     }
 
     @Test func searchTrimsSpacesAndABlankQueryMatchesEverything() {

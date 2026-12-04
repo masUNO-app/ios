@@ -6,6 +6,8 @@ struct SavedGamesSheet: View {
     @Environment(GameStore.self) private var store
     @Environment(AppViewModel.self) private var appViewModel
     @Environment(\.dismiss) private var dismiss
+    /// "Join anyway?" for an online lobby in another country.
+    @State private var farAway: Game?
     /// Opens a game's detail from the list.
     var onOpen: (UUID) -> Void
 
@@ -36,6 +38,7 @@ struct SavedGamesSheet: View {
             .animation(.snappy, value: games.map(\.id))
         }
         .task(id: games.map(\.id)) { await store.loadMissingAttendees(for: games.map(\.id)) }
+        .farAwayJoinDialog($farAway) { join($0) }
         .sheetChrome(detents: [.oneCard, .large])
     }
 
@@ -70,20 +73,21 @@ struct SavedGamesSheet: View {
                 .accessibilityLabel(String.app("View plan, \(event.title)"))
                 .accessibilityInputLabels([Text("View plan")])
         } else if event.isFull {
-            let isOn = store.hasSpotAlert(event.id)
-            Button(isOn ? "Spot alert is on" : "Alert me") { store.toggleSpotAlert(event.id) }
-                .pill(.primary)
-                .sensoryFeedback(.selection, trigger: isOn)
-                .accessibilityHint(isOn ? "Turns the spot alert off" : "Tells you when a spot opens")
+            SpotAlertButton(event: event)
         } else {
-            Button("Count me in") {
-                dismiss()
-                appViewModel.joinAndOpen(event.id, in: store)
+            CountMeInButton(event: event) {
+                if event.isFarAway(from: store.campus?.country) {
+                    farAway = event
+                } else {
+                    join(event)
+                }
             }
-            .pill(.primary)
-            .accessibilityLabel(String.app("Count me in, \(event.title)"))
-            .accessibilityInputLabels([Text("Count me in")])
         }
+    }
+
+    private func join(_ event: Game) {
+        dismiss()
+        appViewModel.joinAndOpen(event.id, in: store)
     }
 
     private func open(_ event: Game) {

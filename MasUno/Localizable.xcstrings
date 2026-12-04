@@ -191,6 +191,446 @@
         }
       }
     },
+    "Online · %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En línea · %@"
+          }
+        }
+      }
+    },
+    "Browse without an account" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explorar sin cuenta"
+          }
+        }
+      }
+    },
+    "You've left a lot of plans right after joining. You can join again soon." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saliste de muchos planes justo después de unirte. Podrás unirte de nuevo pronto."
+          }
+        }
+      }
+    },
+    "Join in %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Únete en %@"
+          }
+        }
+      }
+    },
+    "Joining is paused, %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unirte está en pausa, %@"
+          }
+        }
+      }
+    },
+    "Opens in %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se abre en %@"
+          }
+        }
+      }
+    },
+    "You left a lot of plans right after joining" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saliste de muchos planes justo después de unirte"
+          }
+        }
+      }
+    },
+    "You left a lot of plans right after joining, so joining is paused for a bit." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saliste de muchos planes justo después de unirte, así que unirte está en pausa un rato."
+          }
+        }
+      }
+    },
+    "You've left a lot of plans right after joining. Leave now and you'll wait %@ before you can join another." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saliste de muchos planes justo después de unirte. Si sales ahora, tendrás que esperar %@ para unirte a otro."
+          }
+        }
+      }
+    },
+    "Joining is paused for a bit" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unirte está en pausa un rato"
+          }
+        }
+      }
+    },
+    "full" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lleno"
+          }
+        }
+      }
+    },
+    "Only open plans" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo planes con lugar"
+          }
+        }
+      }
+    },
+    "Hide plans that are full" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oculta los planes llenos"
+          }
+        }
+      }
+    },
+    "Spot alert is on, %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La alerta de lugares está activada, %@"
+          }
+        }
+      }
+    },
+    "Alert me if a spot opens, %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avísame si se abre un lugar, %@"
+          }
+        }
+      }
+    },
+    "Turn off spot alert" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar la alerta de lugares"
+          }
+        }
+      }
+    },
+    "Show online lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar partidas en línea"
+          }
+        }
+      }
+    },
+    "Show in-person map" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar mapa presencial"
+          }
+        }
+      }
+    },
+    "Online lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partidas en línea"
+          }
+        }
+      }
+    },
+    "%lld open · Pick a country" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld abiertas · Elige un país"
+          }
+        }
+      }
+    },
+    "%lld open · Pick a city" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld abiertas · Elige una ciudad"
+          }
+        }
+      }
+    },
+    "World" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mundo"
+          }
+        }
+      }
+    },
+    "Shows every country" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra todos los países"
+          }
+        }
+      }
+    },
+    "Couldn't load lobbies." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron cargar las partidas."
+          }
+        }
+      }
+    },
+    "No online lobbies yet" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay partidas en línea"
+          }
+        }
+      }
+    },
+    "Host one and players near you can find it here." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organiza una y los jugadores cerca de ti la encontrarán aquí."
+          }
+        }
+      }
+    },
+    "Host one" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organizar una"
+          }
+        }
+      }
+    },
+    "Shows its cities" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra sus ciudades"
+          }
+        }
+      }
+    },
+    "Lists its lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra sus partidas"
+          }
+        }
+      }
+    },
+    "None open" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna abierta"
+          }
+        }
+      }
+    },
+    "%lld open" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld abiertas"
+          }
+        }
+      }
+    },
+    "1 open" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 abierta"
+          }
+        }
+      }
+    },
+    "no open lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ninguna partida abierta"
+          }
+        }
+      }
+    },
+    "1 open lobby" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 partida abierta"
+          }
+        }
+      }
+    },
+    "%lld open lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld partidas abiertas"
+          }
+        }
+      }
+    },
+    "%@ lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partidas en %@"
+          }
+        }
+      }
+    },
+    "No open lobbies in %@ yet" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay partidas abiertas en %@"
+          }
+        }
+      }
+    },
+    "Join anyway?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Unirte de todos modos?"
+          }
+        }
+      }
+    },
+    "This lobby is in %@. Players far away often get high ping." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta partida es en %@. Los jugadores lejanos suelen tener ping alto."
+          }
+        }
+      }
+    },
+    "Join anyway" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unirme de todos modos"
+          }
+        }
+      }
+    },
+    "Far away" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lejos"
+          }
+        }
+      }
+    },
+    "%@ · may lag" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · puede haber lag"
+          }
+        }
+      }
+    },
+    "Show 1 lobby" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar 1 partida"
+          }
+        }
+      }
+    },
+    "Show %lld lobbies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar %lld partidas"
+          }
+        }
+      }
+    },
     "Played online" : {
       "localizations" : {
         "es" : {
@@ -8770,6 +9210,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu lugar quedará disponible para alguien más y %@ recibirá un aviso. También saldrás del chat del grupo."
+          }
+        }
+      }
+    },
+    "Party code or Discord (optional)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código de party o Discord (opcional)"
+          }
+        }
+      }
+    },
+    "e.g. Party code 7XK2, Discord hana#1" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "p. ej. Código 7XK2, Discord hana#1"
+          }
+        }
+      }
+    },
+    "Only players who join see this." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo lo ven quienes se unan."
+          }
+        }
+      }
+    },
+    "Join details" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para entrar"
+          }
+        }
+      }
+    },
+    "Copy join details" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar datos para entrar"
+          }
+        }
+      }
+    },
+    "Add a party code or Discord for the people who join" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrega un código de party o Discord para quienes se unan"
+          }
+        }
+      }
+    },
+    "Join details show once you join" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los datos para entrar aparecen cuando te unes"
+          }
+        }
+      }
+    },
+    "Your plan is up, but the join details didn't save. Add them from the plan." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu plan ya está publicado, pero no se guardaron los datos para entrar. Agrégalos desde el plan."
           }
         }
       }

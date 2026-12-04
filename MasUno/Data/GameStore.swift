@@ -14,6 +14,11 @@ final class GameStore {
     private(set) var mapState = LoadState.idle
     private(set) var myGamesState = LoadState.idle
     private(set) var profile: Profile?
+    /// When joining opens again, while a join lockout runs; from `my_profile` reads only, so a
+    /// profile edit doesn't clear it.
+    private(set) var joinLockedUntil: Date?
+    /// Strikes in the last 24 hours, for the warning before a leave that would lock joining.
+    private(set) var joinStrikes = 0
     /// Your campus. Kept from the last launch, so the map has somewhere to open while offline.
     /// For a guest, the campus being browsed, which isn't kept.
     private(set) var campus: University?
@@ -43,6 +48,8 @@ final class GameStore {
     private var offlineResources: Set<String> = []
     /// Set after creating a game so the map can jump to it.
     private(set) var lastCreatedID: UUID?
+    /// The Online view's countries and cities. Kept across sign-outs: they're the same for everyone.
+    private(set) var onlinePlaces: [OnlineMapPlace] = []
     /// Short toast text (failed actions, confirmations).
     var notice: String?
     /// The primer may show after the first game you join or host. The view checks iOS hasn't been asked.
@@ -53,6 +60,9 @@ final class GameStore {
     private var cache: [UUID: Game] = [:]
     private var mapIDs: [UUID] = []
     private var attendeesByGame: [UUID: [Attendee]] = [:]
+    /// Join details (party code, Discord) of plans you host or are going to, as last read. Read
+    /// when Event detail opens and whenever the plan changes; dropped when you leave.
+    private(set) var joinInfoByGame: [UUID: String] = [:]
     /// Each game's going count when its attendees were last fetched, to spot a stale list.
     @ObservationIgnored private var attendeeCounts: [UUID: Int] = [:]
     @ObservationIgnored private var attendeeDates: [UUID: Date] = [:]
@@ -168,11 +178,20 @@ final class GameStore {
         missingIDs.contains(id) || (cache[id] != nil && game(id) == nil)
     }
 
-    /// Open games on the map, re-checked locally so a game that just filled or ended drops off.
+    /// Games on the map, open and full, re-checked locally so a game that ended or was
+    /// cancelled drops off. Full ones stay, greyed out, so a busy campus doesn't look empty.
     func mapGames(now: Date = .now) -> [Game] {
         mapIDs.compactMap(game).filter { game in
-            !game.isCancelled && !game.hasEnded(now: now) && !game.isFull
+            !game.isCancelled && !game.hasEnded(now: now)
         }
+    }
+
+    /// Reads the Online view's countries and cities, signed in or browsing as a guest. A failure
+    /// keeps what the phone had: the view just has fewer bubbles until the next refresh.
+    func loadOnlinePlaces() async {
+        let context = sessionID
+        guard let places = try? await games.fetchOnlineMapPlaces(), context == sessionID else { return }
+        if places != onlinePlaces { onlinePlaces = places }
     }
 
     /// Upcoming games you joined, soonest first. Cancelled ones stay until you remove them.
@@ -433,7 +452,8 @@ final class GameStore {
                 async let mine: Void = refreshMyGames()
                 async let saved: Void = importAndRefreshBookmarks()
                 async let unread: Void = refreshUnread()
-                _ = await (activities, blocked, map, mine, saved, unread)
+                async let places: Void = loadOnlinePlaces()
+                _ = await (activities, blocked, map, mine, saved, unread, places)
                 guard context == sessionID, !Task.isCancelled else { return }
                 listenForGameChanges()
                 pruneUnusedGames()
@@ -463,11 +483,17 @@ final class GameStore {
         // The map first, so games show sooner; the built-in sports stand in until the list arrives.
         await refreshGuestMap()
         await loadActivities()
+        await loadOnlinePlaces()
     }
 
     /// On foreground and pull to refresh.
     func refresh() async {
-        if isGuest { _ = await refreshGuestMap(); return }
+        if isGuest {
+            async let map = refreshGuestMap()
+            async let places: Void = loadOnlinePlaces()
+            _ = await (map, places)
+            return
+        }
         guard profile != nil else { return await load() }
         let context = sessionID
         invalidatePrivacy()
@@ -478,7 +504,8 @@ final class GameStore {
         async let unread: Void = refreshUnread()
         async let blocks: Void = loadBlockedPeople()
         async let kinds: Void = refreshCatalogIfStale()
-        _ = await (map, mine, saved, unread, blocks, kinds)
+        async let places: Void = loadOnlinePlaces()
+        _ = await (map, mine, saved, unread, blocks, kinds, places)
         guard context == sessionID, revision == privacyRevision, !Task.isCancelled else { return }
         // A blocked host's game may vanish from every list while its old detail/saved row is
         // still held in memory. Reauthorize every cached row, not just games still on the map.
@@ -507,10 +534,10 @@ final class GameStore {
         attendeeRevision += 1
     }
 
-    /// Re-reads when a game or spot on your campus changes on another phone. Opens once per
+    /// Re-reads when a game or spot in your region changes on another phone. Opens once per
     /// signed-in session; `reset()` closes it.
     private func listenForGameChanges() {
-        guard changesTask == nil, let campus = profile?.university.id else { return }
+        guard changesTask == nil, let campus = profile?.university else { return }
         changesTask = Task { [weak self] in
             var failures = 0
             while !Task.isCancelled {
@@ -645,7 +672,7 @@ final class GameStore {
                 dirtyAttendees.remove(id)
             }
             for game in fetched where accepts(snapshot, game: game.id) && !mapIDs.contains(game.id)
-                && !game.isCancelled && !game.hasEnded() && !game.isFull {
+                && !game.isCancelled && !game.hasEnded() {
                 mapIDs.insert(game.id, at: 0)
             }
         } catch {
@@ -695,9 +722,10 @@ final class GameStore {
         }
     }
 
-    /// The guest map, with the same loading, failed and offline states as `refreshMap`. A result
-    /// that lands after sign-in, or after switching campus, is dropped so it can't mix nameless
-    /// games into the account's lists.
+    /// The guest map, with the same loading, failed and offline states as `refreshMap`: the
+    /// campus's in-person plans and every open campus's online ones. The online read failing (or
+    /// missing, on a server before it) leaves just the campus's. A result that lands after sign-in,
+    /// or after switching campus, is dropped so it can't mix nameless games into the account's lists.
     /// - Returns: The games now on the guest map, or nil if the fetch failed or was dropped.
     @discardableResult
     private func refreshGuestMap() async -> Set<UUID>? {
@@ -707,7 +735,9 @@ final class GameStore {
         if mapState != .loaded { mapState = .loading }
         do {
             let fetched = try await listReads.value(for: "guest-map") { [games] in
-                try await games.fetchGuestGames(campus: browsing.id)
+                let campusGames = try await games.fetchGuestGames(campus: browsing.id)
+                let online = (try? await games.fetchGuestOnlineGames()) ?? []
+                return campusGames + online
             }
             guard accepts(snapshot), isGuest, campus?.id == browsing.id else { return nil }
             publish(fetched, stamp: snapshot)
@@ -939,6 +969,8 @@ final class GameStore {
                 clearSession()
             }
             profile = fetched
+            joinLockedUntil = fetched?.joinLockedUntil
+            joinStrikes = fetched?.joinStrikes ?? 0
             if let university = fetched?.university { remember(campus: university) }
             succeeded("profile")
         } catch {
@@ -1043,6 +1075,20 @@ final class GameStore {
 
     // MARK: Join and leave
 
+    /// When joining opens again, if a join lockout is running now.
+    func joinLock(now: Date = .now) -> Date? {
+        guard let joinLockedUntil, joinLockedUntil > now else { return nil }
+        return joinLockedUntil
+    }
+
+    /// How long leaving `game` now would lock joining for, or nil if it wouldn't: a strike past
+    /// the free ones (`JoinLockout`).
+    func lockoutIfLeaving(_ game: Game, now: Date = .now) -> TimeInterval? {
+        guard JoinLockout.isStrike(leaving: game, now: now) else { return nil }
+        let lock = JoinLockout.duration(forStrike: joinStrikes + 1)
+        return lock > 0 ? lock : nil
+    }
+
     /// First come, first served: "You're in" shows immediately and rolls back if the server says no.
     func join(_ id: UUID) async {
         let context = sessionID
@@ -1053,6 +1099,7 @@ final class GameStore {
         guard !isGuest, context == sessionID, let before = game(id), !before.isGoing else { return }
         if before.hasBlockedAttendee { return fail(.blocked) }
         if before.isFull { return fail(.full) }
+        if joinLock() != nil { return fail(.joinLocked) }
         let attendeesBefore = beginMembership(id, joining: true, before: before)
         let task = Task { [self] in
             defer { if context == sessionID { membershipTasks[id] = nil } }
@@ -1107,8 +1154,10 @@ final class GameStore {
                 return
             }
             applyWrite(game)
-            if joining { asksForNotificationPrimer = true }
+            if joining { asksForNotificationPrimer = true } else { joinInfoByGame[id] = nil }
             succeeded("membership:\(id)")
+            // A leave soon after joining is a strike: read the count and any lock it started.
+            if !joining { await loadProfile() }
         } catch {
             guard context == sessionID else { return }
             if revision == privacyRevision, !OperationCancellation.isCancellation(error) {
@@ -1116,6 +1165,8 @@ final class GameStore {
                 attendeesByGame[id] = attendeesBefore
                 failedRead(error, resource: "membership:\(id)")
                 notice = domainError(error).message
+                // Locked on another phone, or before this one heard: show the countdown.
+                if domainError(error) == .joinLocked { await loadProfile() }
             }
             activeMembershipWrites.remove(id)
             mutationVersions[id, default: 0] += 1
@@ -1159,6 +1210,17 @@ final class GameStore {
             if !mapIDs.contains(game.id) { mapIDs.insert(game.id, at: 0) }
             lastCreatedID = game.id
             asksForNotificationPrimer = true
+            if let info = draft.joinInfo {
+                // The plan is up either way; the host can add them again from Event detail.
+                do {
+                    let saved = try await games.setJoinInfo(gameID: game.id, info)
+                    guard context == sessionID else { return }
+                    joinInfoByGame[game.id] = saved
+                } catch {
+                    guard context == sessionID, !OperationCancellation.isCancellation(error) else { return }
+                    notice = String.app("Your plan is up, but the join details didn't save. Add them from the plan.")
+                }
+            }
         } catch {
             guard context == sessionID, !OperationCancellation.isCancellation(error) else { throw CancellationError() }
             throw noteThrown(error)
@@ -1187,6 +1249,38 @@ final class GameStore {
                 return
             }
             applyWrite(updated)
+            activityByGame[id] = nil
+        } catch {
+            guard context == sessionID, !OperationCancellation.isCancellation(error) else { throw CancellationError() }
+            throw noteThrown(error)
+        }
+    }
+
+    // MARK: Join details
+
+    /// Reads a plan's join details, if you host it or are going. Keeps the last ones on failure,
+    /// and forgets them once you're not going.
+    func loadJoinInfo(_ id: UUID) async {
+        guard !isGuest, game(id)?.isGoing == true else { joinInfoByGame[id] = nil; return }
+        let context = sessionID
+        do {
+            let info = try await games.joinInfo(gameID: id)
+            guard context == sessionID, game(id)?.isGoing == true else { return }
+            joinInfoByGame[id] = info
+        } catch {
+            guard context == sessionID else { return }
+            failedRead(error, resource: "join-info:\(id)")
+        }
+    }
+
+    /// The host sets or clears (nil or blank) a plan's join details. Throws so the sheet can show it.
+    func setJoinInfo(_ id: UUID, to info: String?) async throws {
+        try requireAccount()
+        let context = sessionID
+        do {
+            let saved = try await games.setJoinInfo(gameID: id, info)
+            guard context == sessionID else { throw CancellationError() }
+            joinInfoByGame[id] = saved
             activityByGame[id] = nil
         } catch {
             guard context == sessionID, !OperationCancellation.isCancellation(error) else { throw CancellationError() }
@@ -1627,6 +1721,7 @@ final class GameStore {
         cache = [:]
         mapIDs = []
         attendeesByGame = [:]
+        joinInfoByGame = [:]
         attendeeCounts = [:]
         activityByGame = [:]
         missingIDs = []
@@ -1644,6 +1739,8 @@ final class GameStore {
         invites = []
         hasAskedForBetaBadge = false
         profile = nil
+        joinLockedUntil = nil
+        joinStrikes = 0
         lastCreatedID = nil
         asksForNotificationPrimer = false
         mapState = .idle

@@ -10,6 +10,8 @@ final class EventDetailViewModel {
     let eventID: UUID
     /// Game waiting on the Leave confirmation.
     var leaving: Game?
+    /// "Join anyway?" for an online lobby in another country.
+    var farAway: Game?
     /// Game waiting on the Cancel confirmation.
     var cancelling: Game?
     var showsWhoIsGoing = false

@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct DomainModelTests {
     @Test(arguments: [
-        ("full", DomainError.full), ("cancelled", .cancelled), ("ended", .ended), ("blocked", .blocked),
+        ("full", DomainError.full), ("join_locked", .joinLocked), ("cancelled", .cancelled), ("ended", .ended), ("blocked", .blocked),
         ("not_found", .notFound), ("not_allowed", .notAllowed), ("limit_reached", .limitReached),
         ("capacity_below_going", .capacityBelowGoing), ("invalid_time", .invalidTime),
         ("invalid_text", .invalidText), ("invalid_input", .invalidInput),
@@ -69,10 +69,11 @@ struct MockGameRulesTests {
         )
     }
 
-    @Test func mapHidesCancelledEndedAndFull() async throws {
+    /// Full games stay on the map, greyed out, so a busy campus doesn't look empty.
+    @Test func mapHidesCancelledAndEndedButKeepsFull() async throws {
         let ids = try await backend.fetchMapGames().map(\.id)
         #expect(ids.contains(MockFixtures.GameID.open))
-        #expect(!ids.contains(MockFixtures.GameID.full))
+        #expect(ids.contains(MockFixtures.GameID.full))
         #expect(!ids.contains(MockFixtures.GameID.ended))
         #expect(!ids.contains(MockFixtures.GameID.cancelled))
         #expect(ids.first == MockFixtures.GameID.bumped)
@@ -185,6 +186,60 @@ struct MockGameRulesTests {
         #expect(kinds.suffix(2) == [.joined, .left])
     }
 
+    // MARK: Join lockout
+
+    /// Joins and leaves `id` right away, `times` times: a strike each.
+    private func cheese(_ id: UUID, times: Int) async throws {
+        for _ in 0..<times {
+            _ = try await backend.joinGame(id: id)
+            _ = try await backend.leaveGame(id: id)
+        }
+    }
+
+    @Test func quickLeavesPastThreeLockJoining() async throws {
+        let id = MockFixtures.GameID.open
+        try await cheese(id, times: 3)
+        #expect(backend.joinStrikes == 3)
+        #expect(try await backend.fetchMyProfile()?.joinLockedUntil == nil)
+        #expect(try await backend.fetchMyProfile()?.joinStrikes == 3)
+
+        try await cheese(id, times: 1)
+        let profile = try await backend.fetchMyProfile()
+        #expect(profile?.joinLockedUntil == backend.now.addingTimeInterval(5 * 60))
+        await #expect(throws: DomainError.joinLocked) { try await backend.joinGame(id: id) }
+        // Five minutes later it opens again; the next quick leave locks for 15.
+        backend.now = backend.now.addingTimeInterval(5 * 60 + 1)
+        try await cheese(id, times: 1)
+        #expect(backend.joinLockedUntil == backend.now.addingTimeInterval(15 * 60))
+    }
+
+    @Test func slowCancelledAndChangedLeavesAreNotStrikes() async throws {
+        // A plan that's still on after two hours.
+        let later = try #require(try await backend.fetchMapGames().first {
+            !$0.isFull && $0.myRole == nil && $0.endsAt > backend.now.addingTimeInterval(JoinLockout.strikeWindow + 3600)
+        })
+        _ = try await backend.joinGame(id: later.id)
+        backend.now = backend.now.addingTimeInterval(JoinLockout.strikeWindow + 60)
+        _ = try await backend.leaveGame(id: later.id)
+        #expect(backend.joinStrikes == 0, "two hours after joining")
+        let id = try #require(try await backend.fetchMapGames().first { !$0.isFull && $0.myRole == nil }?.id)
+
+        _ = try await backend.joinGame(id: id)
+        backend.cancelAsHost(id: id)
+        _ = try await backend.leaveGame(id: id)
+        #expect(backend.joinStrikes == 0, "a cancelled plan")
+    }
+
+    @Test func aDayWithoutAStrikeStartsOver() async throws {
+        try await cheese(MockFixtures.GameID.open, times: 4)
+        backend.now = backend.now.addingTimeInterval(JoinLockout.resetAfter + 60)
+        #expect(try await backend.fetchMyProfile()?.joinStrikes == 0)
+        #expect(try await backend.fetchMyProfile()?.joinLockedUntil == nil)
+        backend.addJoinStrike()
+        #expect(backend.joinStrikes == 1)
+        #expect(backend.joinLockedUntil == nil || backend.joinLockedUntil! <= backend.now)
+    }
+
     @Test func nextErrorSimulatesOffline() async throws {
         backend.nextError = .offline
         await #expect(throws: DomainError.offline) { try await backend.fetchMapGames() }
@@ -234,6 +289,18 @@ struct MockSafetyTests {
         #expect(guest.contains { $0.id == MockFixtures.GameID.open })
         #expect(guest.allSatisfy { $0.host.isHidden && $0.notes == nil && $0.meetPoint == nil })
         #expect(try await backend.fetchGuestGames(campus: MockFixtures.otherCampus.id).isEmpty)
+    }
+
+    /// Signed out, a campus's map has its in-person plans; online ones, from every campus, come from
+    /// `guest_online_games`, nameless too.
+    @Test func guestsBrowseOnlinePlansApart() async throws {
+        let backend = MockBackend(state: .signedOut(expired: false), esports: true)
+        let campus = try await backend.fetchGuestGames(campus: MockFixtures.tec.id)
+        let online = try await backend.fetchGuestOnlineGames()
+        #expect(!campus.contains { $0.place.isVirtual })
+        #expect(!online.isEmpty)
+        #expect(online.allSatisfy { $0.place.isVirtual && $0.host.isHidden && $0.notes == nil })
+        #expect(Set(online.compactMap(\.hostCity)).count > 1)
     }
 
     @Test func cannotBlockYourself() async throws {
@@ -1190,6 +1257,22 @@ struct LiveContractTests {
         #expect(school.centerLongitude == -100.2895)
     }
 
+    /// Illinois Tech: no SSO, students sign in with email codes, and its region says who shares its map.
+    @Test func anEmailCodeCampusIsListedWithItsRegion() throws {
+        let json = lookup.replacingOccurrences(of: "\"azure\"", with: "null")
+            .replacingOccurrences(of: "\"center_lng\":-100.2895", with: "\"center_lng\":-100.2895,\"region\":\"chicagoland\"")
+        let school = try #require((try decode(json) as UniversityRow).university)
+        #expect(school.ssoProvider == nil)
+        #expect(school.regionName == "chicagoland")
+        // A server from before regions: no region, so the app listens on the campus channel.
+        #expect(try #require((try decode(lookup) as UniversityRow).university).regionName == nil)
+    }
+
+    @Test func gamesChannelsMatchTheServer() {
+        #expect(gamesChannelName(region: "chicagoland") == "region:chicagoland:games")
+        #expect(gamesChannelName(campus: MockFixtures.tec.id) == "campus:00000000-0000-0000-0000-00000000b001:games")
+    }
+
     /// A provider added after this build shipped: nobody could sign in there, so it isn't listed.
     @Test func unknownProviderIsLeftOut() throws {
         let row: UniversityRow = try decode(lookup.replacingOccurrences(of: "\"azure\"", with: "\"okta\""))
@@ -1296,6 +1379,49 @@ struct LiveGameContractTests {
      "has_blocked_attendee":false}
     """
 
+    @Test func aCardNamesTheHostsSchool() throws {
+        let row: GameCardRow = try decode(card.replacingOccurrences(of: "\"has_blocked_attendee\":false", with: "\"has_blocked_attendee\":false,\"host_school\":\"IIT\""))
+        let game = row.game(activity: catalog.activity(slug:))
+        #expect(game.hostSchool == "IIT")
+        #expect(game.hostLine(viewerCampus: "DePaul") == "IIT · Padel · Hosted by Sofía M.")
+        #expect(game.hostLine(viewerCampus: "IIT") == game.hostLine)
+        // A server from before regions sends no school.
+        #expect((try decode(card) as GameCardRow).hostSchool == nil)
+    }
+
+    @Test func aCardSaysWhereItsHostIsOnTheOnlineView() throws {
+        let row: GameCardRow = try decode(card.replacingOccurrences(
+            of: "\"has_blocked_attendee\":false",
+            with: "\"has_blocked_attendee\":false,\"host_country\":\"us\",\"host_city\":\"chicagoland\""
+        ))
+        let game = row.game(activity: catalog.activity(slug:))
+        #expect(game.hostCountry == "us" && game.hostCity == "chicagoland")
+        // A server from before the Online view sends neither.
+        let old = (try decode(card) as GameCardRow).game(activity: catalog.activity(slug:))
+        #expect(old.hostCountry == nil && old.hostCity == nil)
+    }
+
+    @Test func onlineMapPlacesDecode() throws {
+        let rows: [OnlineMapPlaceRow] = try decode("""
+        [{"id":"us","kind":"country","parent_id":null,"name":"United States","x":0.2264,"y":0.2893,"span":0.18},
+         {"id":"chicagoland","kind":"city","parent_id":"us","name":"Chicagoland","x":0.2566,"y":0.2723,"span":null},
+         {"id":"mars","kind":"planet","parent_id":null,"name":"Mars","x":0.5,"y":0.5,"span":0.1}]
+        """)
+        let places = rows.compactMap(\.place)
+        // A kind this build doesn't know is left out.
+        #expect(places.map(\.id) == ["us", "chicagoland"])
+        #expect(places[0].kind == .country && places[0].span == 0.18 && places[0].flag == "🇺🇸")
+        #expect(places[1].parentID == "us" && places[1].flag.isEmpty)
+    }
+
+    @Test func clearingJoinDetailsSendsNull() throws {
+        let id = UUID()
+        let blank = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SetJoinInfoParams(gameID: id, info: "  "))) as? [String: Any]
+        #expect(blank?["p_info"] is NSNull)
+        let set = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SetJoinInfoParams(gameID: id, info: " Code 7XK2 "))) as? [String: Any]
+        #expect(set?["p_info"] as? String == "Code 7XK2")
+    }
+
     @Test func postgresTimestampsParse() throws {
         let date = try #require(ServerTime.date(from: "2026-11-10T23:30:00.123456+00:00"))
         #expect(ServerTime.string(from: date) == "2026-11-10T23:30:00.123Z")
@@ -1393,6 +1519,33 @@ struct LiveGameContractTests {
         #expect(game.repostedAt == nil)
         #expect(game.createdAt == ServerTime.date(from: "2026-11-09T06:15:00.5Z"))
         #expect(game.status(now: game.startsAt.addingTimeInterval(-60)) == .open)
+    }
+
+    /// A `guest_online_games` row also says it's online and where its host's campus is.
+    @Test func guestOnlineRowIsOnlineWithItsHostsPlace() throws {
+        let row: GuestGameRow = try decode("""
+        {"id":"6f1c2a9e-2f7b-4a59-9d3e-1d2c3b4a5f61","activity_slug":"valorant","title":"Need a 5th",
+         "starts_at":"2026-11-10T23:30:00+00:00","duration_minutes":60,"ends_at":"2026-11-11T00:30:00+00:00",
+         "capacity":5,"going_count":4,"spots_left":1,"place_name":"Virtual","place_address":"Online",
+         "lat":41.83,"lng":-87.62,"reposted_at":null,"created_at":"2026-11-09T06:15:00+00:00",
+         "sort_at":"2026-11-09T06:15:00+00:00","is_virtual":true,"host_school":"IIT",
+         "host_country":"us","host_city":"chicagoland"}
+        """)
+        let game = row.game(activity: catalog.activity(slug:))
+        #expect(game.place.isVirtual)
+        #expect(game.hidesPeople)
+        #expect(game.hostSchool == "IIT")
+        #expect(game.hostCountry == "us" && game.hostCity == "chicagoland")
+    }
+
+    @Test func universityRowReadsItsPlaceOnTheDrawing() throws {
+        let row: UniversityRow = try decode("""
+        {"id":"6f1c2a9e-2f7b-4a59-9d3e-1d2c3b4a5f62","name":"Illinois Tech","short_name":"IIT",
+         "email_domain":"hawk.illinoistech.edu","sso_provider":null,"signup_enabled":true,
+         "center_lat":41.83,"center_lng":-87.62,"region":"chicagoland","country":"us","city":"chicagoland"}
+        """)
+        #expect(row.university?.country == "us")
+        #expect(row.university?.city == "chicagoland")
     }
 
     @Test func guestGamesParamsNameTheCampus() throws {
@@ -1726,6 +1879,16 @@ struct LiveInviteContractTests {
      "center_lng":-100.29,"interests":["soccer"],"guidelines_accepted_at":null,"banned_at":null,
      "chat_rules_accepted_at":null
     """
+
+    @Test func myProfileReadsTheJoinLockAndAnOlderServerWithoutIt() throws {
+        let locked: MyProfileRow = try decode(profile + #","join_locked_until":"2026-12-06T18:05:00+00:00","join_strikes":4}"#)
+        let lock = locked.profile(activity: catalog.activity(slug:))
+        #expect(lock.joinLockedUntil == ISO8601DateFormatter().date(from: "2026-12-06T18:05:00Z"))
+        #expect(lock.joinStrikes == 4)
+        let older: MyProfileRow = try decode(profile + "}")
+        #expect(older.profile(activity: catalog.activity(slug:)).joinLockedUntil == nil)
+        #expect(older.profile(activity: catalog.activity(slug:)).joinStrikes == 0)
+    }
 
     @Test func myProfileReadsTheBadgeAndAnOlderServerWithoutIt() throws {
         let flagged: MyProfileRow = try decode(profile + #","is_beta_tester":true}"#)

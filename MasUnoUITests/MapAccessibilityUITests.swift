@@ -97,11 +97,62 @@ final class MapAccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[chip.label].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Close enough to share a pin. Zoom in to see each one."].exists)
         let count = Int(chip.label.split(separator: " ").first ?? "") ?? 0
-        let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "room for"))
+        // Full plans are listed too, as "full".
+        let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label ENDSWITH %@", "room for", "full"))
         XCTAssertEqual(rows.count, count)
 
-        // Opens the game: the sheet closes and the back button names the map.
+        // Opens the game's detail. Not by its back button: on the open iPhone Duo the detail's back
+        // button sits in the side column, not a navigation bar.
         rows.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars.buttons["Map"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Who's going"].waitForExistence(timeout: 10))
+    }
+
+    /// A full plan stays on the map, grey and tagged "Full". Its popup offers a spot alert and
+    /// the bookmark, never "Count me in".
+    @MainActor
+    func testAFullPlanCanBeWatchedButNotJoined() {
+        let app = launch(screen: "popup-full")
+        defer { app.terminate() }
+
+        let pin = app.buttons["Padel: Padel at Distrito Tec"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 20))
+        XCTAssertTrue((pin.value as? String ?? "").hasPrefix("Full, "), pin.value as? String ?? "")
+        let alert = app.buttons["Alert me if a spot opens, Padel at Distrito Tec"]
+        assertHittable(alert, "a full plan's popup offers a spot alert")
+        XCTAssertFalse(app.buttons["Count me in, Padel at Distrito Tec"].exists, "and no way to join")
+        XCTAssertTrue(app.buttons["Bookmark"].exists, "and the bookmark")
+
+        alert.tap()
+        XCTAssertTrue(app.buttons["Spot alert is on, Padel at Distrito Tec"].waitForExistence(timeout: 5))
+    }
+
+    /// "Only open plans" takes full plans off the map.
+    @MainActor
+    func testOnlyOpenPlansHidesFullPins() {
+        let app = launch(screen: "filter")
+        defer { app.terminate() }
+
+        XCTAssertTrue(app.buttons["Padel: Padel at Distrito Tec"].waitForExistence(timeout: 20), "full plans are on the map")
+        let toggle = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Only open plans")).firstMatch
+        scrollToHittable(toggle, in: app, "the filter has Only open plans")
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        let show = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Show ")).firstMatch
+        scrollToHittable(show, in: app, "and a Show button")
+        show.tap()
+        XCTAssertTrue(app.buttons["Padel: Padel at Distrito Tec"].waitForNonExistence(timeout: 10), "the full pin goes")
+        XCTAssertTrue(app.buttons["Basketball: After-work hoops"].exists, "open ones stay")
+    }
+
+    /// After too many quick leaves, "Count me in" is "Join in 4:59", greyed out, counting down.
+    @MainActor
+    func testALockedJoinCountsDown() {
+        let app = launch(screen: "join-locked")
+        defer { app.terminate() }
+
+        let locked = app.buttons["Joining is paused, After-work hoops"]
+        XCTAssertTrue(locked.waitForExistence(timeout: 20), "the popup's join is paused")
+        XCTAssertFalse(locked.isEnabled)
+        XCTAssertTrue((locked.value as? String ?? "").hasPrefix("Opens in 4:"), locked.value as? String ?? "")
+        XCTAssertFalse(app.buttons["Count me in, After-work hoops"].exists)
     }
 }

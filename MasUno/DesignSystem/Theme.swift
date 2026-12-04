@@ -65,6 +65,8 @@ enum Theme {
     /// A map pin that stands for several games: darker than the soccer and accent greens, so it
     /// reads as "more" rather than as one more game.
     static let groupPin = accent.mix(with: .black, by: 0.35)
+    /// A full plan's pin: grey, so it reads as "happening, but no room" next to the sport colors.
+    static let fullPin = Color(.mutedLarge).opacity(0.85)
 
     // MARK: Metrics
 

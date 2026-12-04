@@ -31,6 +31,7 @@ An RPC fails with `raise exception '<code>'`, so PostgREST returns the code as `
 | `suspended` | `.suspended` | `banned_at` is set. Any write RPC. The app shows the suspended screen. Reads return no rows except `my_profile` and your own blocks, bookmarks and preferences. |
 | `pending_approval` | `.pendingApproval` | The account signed up with a password and hasn't entered its email code (N39) or hasn't been let in yet (N36, N37). Any write RPC, including `complete_profile`. The app shows the waitlist. |
 | `full` | `.full` | No spots left. |
+| `join_locked` | `.joinLocked` | Joining is locked for a while after too many quick leaves (`20261206000100_join_lockout`). |
 | `cancelled` | `.cancelled` | The game is cancelled. |
 | `ended` | `.ended` | The game has ended. |
 | `blocked` | `.blocked` | Someone going is someone you blocked. Never because someone going blocked you: that would tell you where they'll be. A host in a blocked pair either way is `not_found`. |
@@ -85,14 +86,26 @@ The version gate runs before sign-in, so these need a read policy for `anon`, no
 | `university_lookup` | see below | `University` |
 | `activities` | `slug`, `kind`, `label_en`, `label_es`, `emoji`, `sort_order`, `postable`, `interest_selectable`, `active` | `Activity` |
 
-`university_lookup` is a view used by Find your school: every campus with an `sso_provider` that isn't `is_demo`, open or closed.
+`university_lookup` is a view used by Find your school: every campus that isn't `is_demo`, open or closed.
 Columns: `id`, `name`, `short_name`, `email_domain`, `sso_provider`, `tenant_id`, `signup_enabled`,
-`center_lat`, `center_lng` → `University`. This is how the launch campus stays data (SPEC §8.10). Closed
+`center_lat`, `center_lng`, `region` (1.0, `20261204000000_regions`; missing on an older server), `country`, `city`
+(1.0, `20261206000200_guest_online`, so a guest's Online view opens on their campus's country; missing on an older
+server) → `University`.
+A null `sso_provider` is a campus that signs in with email codes only, like Illinois Tech; 1.0 lists it (0.9 and
+earlier builds leave it out). A provider the build doesn't know is left out. This is how the launch campus stays data (SPEC §8.10). Closed
 campuses stay listed so their existing accounts can sign back in; the auth hook stops new accounts there.
 With exactly one row where `signup_enabled` is true, onboarding names that campus; otherwise the copy stays generic.
 `tenant_id` is a record: Supabase sets the Azure tenant once per project, so the app doesn't send it.
 Because views use `security_invoker`, `anon` needs a policy that hides `is_demo` rows and a column-level
 grant limited to these columns, so `student_email_pattern` stays private.
+
+`online_map_places` (1.0, `20261205000000_online_map`; readable by `anon` too since `20261206000200_guest_online`) is
+the Online view's drawing:
+`id` (a country's ISO 3166 code in lower case, so the app names it in the reader's language, or a city's id),
+`kind` (`country`, `city`), `parent_id` (a city's country), `name`, `x`, `y` (0 to 1 across and down a flat world
+from 180°W to 180°E and 80°N to 60°S), `span` (a country's: how much of the drawing's width the map shows when it
+zooms there) → `OnlineMapPlace`. Seeded with `us`, `mx`, `chicagoland` and `monterrey`. `universities.country` and
+`universities.city` point into it; a new city is two rows (the place, then the campus's columns) and no release.
 
 `activities` is seeded with the slugs `basketball`, `tennis`, `soccer`, `volleyball`, `padel`,
 which `Activity.builtIn` repeats as the offline fallback.
@@ -126,8 +139,8 @@ name; null uses the kind's) and `min_app_version`; kinds have one too.
 
 Added by `20261113000000_guest_games` (SPEC R7-15). Signed out, people browse the map and game details,
 but names stay with verified students (SPEC §8.8): no host or attendees, no host's note, no meet-up spot,
-no chat. Joining, saving, hosting and Who's going need an account. This is the only game read `anon` has;
-`game_cards`, `games` and `rsvps` stay closed to it.
+no chat. Joining, saving, hosting and Who's going need an account. These two RPCs are the only game reads
+`anon` has; `game_cards`, `games` and `rsvps` stay closed to it.
 
 `guest_games(p_university uuid)` → `GameRepository.fetchGuestGames(campus:)`, as `Game` with `host` set to
 `PersonSummary.hidden`. Callable by `anon` and `authenticated`.
@@ -143,14 +156,22 @@ no chat. Joining, saving, hosting and Who's going need an account. This is the o
 | `reposted_at`, `created_at` | `timestamptz?`, `timestamptz` | `repostedAt`, `createdAt` |
 | `sort_at` | `timestamptz` | `coalesce(reposted_at, created_at)`; rows come newest first |
 
-Rows are the ones `fetchMapGames` reads for a student on that campus: not cancelled, not ended, not full,
-starting within 7 days. A campus that `university_lookup` doesn't list (the hidden demo campus) or that has
+Rows are the in-person ones `fetchMapGames` reads for a student on that campus: not cancelled, not ended (full ones
+included), starting within 7 days. Online plans stay out since `20261206000200_guest_online` (before it they came
+back without saying they were online, so a guest saw them as pins at the campus center). A campus that `university_lookup` doesn't list (the hidden demo campus) or that has
 `signup_enabled` off returns no rows, not an error. No `my_role`, `has_blocked_attendee` or `auto_repost`:
 nothing comes back per viewer.
 
 The app only ever calls `guest_games` with a campus from `university_lookup` where `signup_enabled`. With
 one such campus it opens the map on it (no picker); with several it shows **Which campus?** first. Guests
 do not listen on `campus:<id>:games`; they re-read `guest_games` on foreground and pull.
+
+`guest_online_games()` (`20261206000200_guest_online`) → `GameRepository.fetchGuestOnlineGames()`: every open campus's
+online plans (not the demo campus's, nor a closed one's), for a guest's Online view. Same columns, filters and order
+as `guest_games`, plus `is_virtual` (always true), `host_school`, `host_country` and `host_city`, as on `game_cards`.
+Callable by `anon` and `authenticated`. `GameStore` reads it with `guest_games` and puts both on the guest map; if it
+fails, or the server is older and has no such function, the guest just sees no online plans. Joining one asks for an
+account, as for an in-person plan, without the "Join anyway?" far-away question.
 
 ## Views
 
@@ -188,12 +209,29 @@ them and game RPCs return them. RLS hides games whose host is in a blocked pair 
 | `my_chat_muted` | `bool` | `chatMuted` |
 | `is_bookmarked` | `bool` | `isBookmarked` |
 | `spot_alert` | `bool` | `spotAlert` |
+| `host_school` | `text` (1.0; missing on an older server) | `hostSchool`: the host campus's `short_name`. Cards show it before the host line when it isn't the reader's campus ("IIT · Valorant · Hosted by Ricardo T.") |
+| `host_country`, `host_city` | `text?` (1.0, `20261205000000_online_map`; missing on an older server) | `hostCountry`, `hostCity`: the host campus's place on the Online view ("us", "chicagoland"). Null for the hidden demo campus, whose row readers can't see; the app files those lobbies under the reader's own city |
+
+**Regions (1.0, `20261204000000_regions`).** A plan is visible to, and can be joined, saved, chatted in, reported
+and given props in by, every student whose campus shares the host campus's `universities.region`
+(`monterrey`, `chicagoland`, `demo`). Profiles follow, so `game_cards` and `game_attendees` show names across the
+region; the house account is visible everywhere. Tec is alone in `monterrey`, so nothing changes there. Guest
+browsing (`guest_games`), the props leaderboard and win-back stay per campus. Interest tips go region-wide only for
+virtual plans.
+
+**Online plans everywhere (1.0, `20261205000000_online_map`).** An online plan (`is_virtual`) is visible to, and can be
+joined, saved, chatted in, reported and given props in by, every signed-in student in any region, except a demo
+campus's online plans, which stay in `demo` (a demo account still sees the real ones). Blocks still hide it. Anyone
+who hosted or joined an online plan that ended less than 14 days ago is visible by name to every student, as that
+plan's roster is. The app shows online plans on the Online view, not the real map, grouped by `host_country` and
+`host_city`; a lobby whose `host_country` isn't the reader's campus's is tagged "Far away" and asks "Join anyway?"
+first. In-person plans, interest tips and guest browsing don't change.
 
 How `GameRepository` reads it:
 
 | Method | PostgREST query |
 | --- | --- |
-| `fetchMapGames` | `cancelled_at=is.null&ends_at=gt.<now>&starts_at=lt.<now+7d>&spots_left=gt.0&order=sort_at.desc` |
+| `fetchMapGames` | `cancelled_at=is.null&ends_at=gt.<now>&starts_at=lt.<now+7d>&order=sort_at.desc`. Full games are included since `20261206000000_full_plans_on_map`: the map shows them greyed out, to bookmark or set a spot alert on, not to join. |
 | `fetchMyGames` | `my_role=not.is.null&ends_at=gt.<now-14d>` |
 | `fetchGame` | `id=eq.<id>`; no row means `not_found` |
 | `fetchGames` | `id=in.(<ids>)` |
@@ -220,7 +258,11 @@ Your own row, or none until `complete_profile` has run: `id`, `first_name`, `las
 `university_id`, `university_name`, `university_short_name`, `university_email_domain`, `center_lat`,
 `center_lng` (→ `Profile.university`; the map opens here, so review accounts land on the demo campus),
 `interests text[]`, `guidelines_accepted_at?`, `banned_at?`, `chat_rules_accepted_at?` (0.6), `is_beta_tester` (1.0;
-missing on an older server, read as `false`). `AuthService` uses
+missing on an older server, read as `false`), `university_region` (1.0; missing on an older server, where the app
+listens on the campus channel), `university_country`, `university_city` (1.0, `20261205000000_online_map`; missing on
+an older server: the Online view opens on this country, and a lobby from another one is "Far away"). `join_locked_until?`, `join_strikes`
+(1.0, `20261206000100_join_lockout`; missing on an older server, read as no lock and 0): while a join lockout runs,
+"Count me in" counts down to `join_locked_until`, and the leave dialog warns when a 4th quick leave would start one. `AuthService` uses
 `guidelines_accepted_at` and `banned_at` to choose between `.needsGuidelines`, `.suspended` and `.signedIn`.
 
 ## RPCs
@@ -235,8 +277,8 @@ Game writes return the updated `game_cards` row, so the app never needs a second
 | `update_game(p_id uuid, …same as create_game)` | `game_cards` | `not_found`, `not_allowed`, `cancelled`, `ended`, `capacity_below_going`, `invalid_time`, `invalid_text`, `invalid_input` |
 | `game_rotation(p_game_id uuid)` (1.0) | `jsonb`: `{"rounds": [{"index", "starts_at", "ends_at", "reveals_at", "groups"}]}` | `not_found` |
 | `cancel_game(p_id uuid)` | `game_cards` | `not_found`, `not_allowed`, `ended` |
-| `join_game(p_id uuid)` | `game_cards` | `full`, `cancelled`, `ended`, `blocked`, `not_found` |
-| `leave_game(p_id uuid)` | `game_cards` | `not_found`, `not_allowed`, `ended` |
+| `join_game(p_id uuid)` | `game_cards` | `join_locked`, `full`, `cancelled`, `ended`, `blocked`, `not_found` |
+| `leave_game(p_id uuid)` | `game_cards` | `not_found`, `not_allowed`, `ended`. Leaving within 2 hours of joining is a strike for the join lockout, unless the plan was cancelled or its time or place changed since. |
 | `report(p_user_id uuid, p_game_id uuid, p_reason text, p_note text)` | `void` | `invalid_input` |
 | `block(p_user_id uuid)`, `unblock(p_user_id uuid)` | `void` | `invalid_input` |
 | `my_blocks()` | set of `user_id`, `first_name`, `last_initial`, `grad_year`, newest first | — |
@@ -278,6 +320,21 @@ Rules the signatures don't show:
   Repeating the call does not decrement counts again. **`unblock`** never rejoins removed games.
   Both operations emit a campus invalidation without actor/game IDs. Clients reload cached
   games, attendees, activity and chat pages; in-flight responses cannot restore revoked content.
+
+## Join details (1.0)
+
+The party code, Discord or room a host gives the people who join (`20261204000200_join_info`). They live in
+`private.game_join_info`, not on `games`, because `authenticated` can read `games` columns directly.
+
+| RPC | Returns | Errors |
+| --- | --- | --- |
+| `join_info(p_game_id)` | `text?`: the details, or null when there are none or you aren't the host or going | `not_authenticated`, `suspended` |
+| `set_join_info(p_game_id, p_info)` | `text?`: what was saved, trimmed; null or blank clears | `not_found`, `not_allowed` (not the host), `cancelled`, `ended`, `invalid_text` (over 200 characters, a link, or the word filter) |
+
+Changing or clearing them (not the first time they're set) bumps `material_change_at`, adds a
+`meet_point_updated` row to `game_activity` and sends the people going the usual `game_changed` push, which never
+carries the text. The `changed` ping makes their phones read them again. 1.0 sets them right after
+`create_game` for a new online plan.
 
 ## Group chat (0.6)
 
@@ -343,8 +400,12 @@ checks every 15 seconds while a chat is open, in case the channel is down.
 
 ### Game changes
 
-Every statement that writes `games` or `rsvps` sends a Broadcast with event `changed` on the private channel
-`campus:<university_id>:games`, once per campus it touched, with `{"ids": [<game IDs>]}`. Over 50 games, the
+Every statement that writes `games` or `rsvps` sends a Broadcast with event `changed` on the private channels
+`region:<region>:games` (1.0) and `campus:<university_id>:games` (0.9 and earlier), once per campus it touched, with
+`{"ids": [<game IDs>]}`. 1.0 listens on its region's channel when `my_profile.university_region` is set, and on its
+campus's otherwise. When one of the games is an online plan every student sees, the same ping also goes to
+`online:games` (1.0, `20261205000000_online_map`), which any signed-in, unbanned student may listen on; 1.0 listens
+there too once `my_profile.university_country` is set. A plan switched from online to in person isn't sent there. The campus send can go once `min_supported_version` is 1.0. Over 50 games, the
 payload is `{}`: re-read everything on screen. Only that campus's signed-in, unbanned people can listen. The IDs
 say which games changed, not how, so the app re-reads those through the RLS views (and the map, if one it
 didn't hold might belong there). Bursts are debounced, each phone waits a random extra moment so a campus's

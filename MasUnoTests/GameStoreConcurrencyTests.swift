@@ -22,6 +22,7 @@ final class ControlledGames: GameRepository {
     init(_ backend: MockBackend) { self.backend = backend }
     func fetchMapGames() async throws -> [Game] { mapCalls += 1; if let mapRead { return try await mapRead() }; return try await backend.fetchMapGames() }
     func fetchGuestGames(campus: UUID) async throws -> [Game] { try await backend.fetchGuestGames(campus: campus) }
+    func fetchGuestOnlineGames() async throws -> [Game] { try await backend.fetchGuestOnlineGames() }
     func fetchMyGames() async throws -> [Game] { try await backend.fetchMyGames() }
     func fetchGame(id: UUID) async throws -> Game { if let gameRead { return try await gameRead(id) }; return try await backend.fetchGame(id: id) }
     func fetchGames(ids: [UUID]) async throws -> [Game] { batchCalls += 1; if let batchRead { return try await batchRead(ids) }; return try await backend.fetchGames(ids: ids) }
@@ -36,7 +37,7 @@ final class ControlledGames: GameRepository {
     func setBookmark(id: UUID, on: Bool) async throws -> Game { if let bookmarkWrite { return try await bookmarkWrite(id, on) }; return try await backend.setBookmark(id: id, on: on) }
     func setSpotAlert(id: UUID, on: Bool) async throws -> Game { try await backend.setSpotAlert(id: id, on: on) }
     func importBookmarks(ids: [UUID], alertIDs: [UUID]) async throws { try await backend.importBookmarks(ids: ids, alertIDs: alertIDs) }
-    func changes(campus: UUID) -> AsyncStream<GameChanges> {
+    func changes(campus: University) -> AsyncStream<GameChanges> {
         AsyncStream { continuation in changeSink = continuation; changesReady.open() }
     }
 }

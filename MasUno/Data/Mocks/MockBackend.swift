@@ -28,6 +28,10 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
     var cancelsNextSignIn = false
     /// `-raceJoin YES`: the next join waits a second, then loses the last spot to someone else.
     var losesNextJoinRace = false
+    /// The join lockout (`JoinLockout`), as `private.join_strikes` keeps it.
+    private(set) var joinStrikes = 0
+    private(set) var lastStrikeAt: Date?
+    var joinLockedUntil: Date?
     /// `app_config.chat_enabled`. Off, `sendMessage` answers `chat_disabled`.
     var chatEnabled = true
     /// On unless `-esports NO`: esports games in `activities`, and round nights in the fixtures.
@@ -76,6 +80,8 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
     /// Each round night's groups so far, as person IDs: locked when a round is revealed, so people
     /// who join later never reshuffle a round that's already out.
     private var rotationGroups: [UUID: [[[UUID]]]] = [:]
+    /// Join details by game, as `private.game_join_info`.
+    private var joinInfo: [UUID: String] = MockFixtures.joinInfo
     /// Props you gave, by plan, round (-1 for a whole plan) and person, like `private.props`.
     private var givenProps: [PropsTarget: Set<Prop>] = [:]
     /// `props_leaderboard_opt_in`.
@@ -405,7 +411,18 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         guard campus != MockFixtures.demoCampus.id,
               universities.contains(where: { $0.id == campus && $0.signupEnabled })
         else { return [] }
-        return onTheMap(games).map(Self.asGuest)
+        // Like the server: the campus's in-person plans; online ones come from the online read.
+        return onTheMap(games).filter { !$0.place.isVirtual }.map(Self.asGuest)
+    }
+
+    func fetchGuestOnlineGames() async throws -> [Game] {
+        try await begin()
+        return onTheMap(games).filter(\.place.isVirtual).map(Self.asGuest)
+    }
+
+    func fetchOnlineMapPlaces() async throws -> [OnlineMapPlace] {
+        try await begin()
+        return MockFixtures.onlinePlaces
     }
 
     func fetchMyGames() async throws -> [Game] {
@@ -456,6 +473,31 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         return (activity[gameID] ?? []).filter { entry in
             !(entry.actor.map { hasBlock(with: $0.id) } ?? false)
         }
+    }
+
+    /// Like `join_info`: only for the host and people going.
+    func joinInfo(gameID: UUID) async throws -> String? {
+        try await begin()
+        let game = try visibleGame(gameID)
+        return game.myRole == nil ? nil : joinInfo[gameID]
+    }
+
+    /// Like `set_join_info`: the host's, with the notes' text rules. A change, not the first one, is
+    /// a meet-up change in the group chat.
+    func setJoinInfo(gameID: UUID, _ info: String?) async throws -> String? {
+        try await begin()
+        let game = try visibleGame(gameID)
+        guard game.myRole == .host else { throw DomainError.notAllowed }
+        if game.isCancelled { throw DomainError.cancelled }
+        if game.hasEnded(now: now) { throw DomainError.ended }
+        let trimmed = info?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let new = trimmed?.isEmpty == false ? trimmed : nil
+        if let new, new.count > GameDraft.joinInfoLimit || !TextFilter.isFriendly(new) || TextFilter.hasLink(new) { throw DomainError.invalidText }
+        let old = joinInfo[gameID]
+        guard new != old else { return new }
+        joinInfo[gameID] = new
+        if old != nil { log(.meetPointUpdated, gameID, actor: me) }
+        return new
     }
 
     /// Like a future `game_rotation`: rounds from the game's start, and the groups of every round
@@ -648,6 +690,9 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         )
         game.title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         game.rotation = draft.rotation
+        game.hostSchool = signInCampus.shortName
+        game.hostCountry = signInCampus.country
+        game.hostCity = signInCampus.city
         games.append(game)
         attendees[game.id] = [Attendee(person: me, role: .host, joinedAt: now)]
         log(.created, game.id, actor: me)
@@ -716,6 +761,7 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         }
         let game = decorated(games[index])
         if game.myRole != nil { return game }
+        if let joinLockedUntil, joinLockedUntil > now { throw DomainError.joinLocked }
         if game.isCancelled { throw DomainError.cancelled }
         if game.hasEnded(now: now) { throw DomainError.ended }
         if game.hasBlockedAttendee { throw DomainError.blocked }
@@ -823,15 +869,37 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         attendees[id]?.removeAll { $0.id == me.id }
         if game.isFull, game.autoRepost, !game.isCancelled { games[index].repostedAt = now }
         log(.left, id, actor: me)
+        if let joined = game.myJoinedAt, now.timeIntervalSince(joined) < JoinLockout.strikeWindow, !game.isCancelled,
+           !(activity[id] ?? []).contains(where: { $0.kind == .timeOrPlaceChanged && $0.at > joined }) {
+            addJoinStrike()
+        }
         announceGameChange([id])
         return decorated(games[index])
+    }
+
+    /// As `private.add_join_strike`: the count starts over after a day without one, and a lock
+    /// never gets shorter.
+    func addJoinStrike() {
+        joinStrikes = lastStrikeAt.map { now.timeIntervalSince($0) < JoinLockout.resetAfter } == true ? joinStrikes + 1 : 1
+        lastStrikeAt = now
+        let lock = JoinLockout.duration(forStrike: joinStrikes)
+        guard lock > 0 else { return }
+        joinLockedUntil = max(joinLockedUntil ?? now, now.addingTimeInterval(lock))
+    }
+
+    /// `my_profile`'s lockout columns.
+    private func withJoinLock(_ profile: Profile?) -> Profile? {
+        guard var profile else { return nil }
+        profile.joinLockedUntil = joinLockedUntil.flatMap { $0 > now ? $0 : nil }
+        profile.joinStrikes = lastStrikeAt.map { now.timeIntervalSince($0) < JoinLockout.resetAfter } == true ? joinStrikes : 0
+        return profile
     }
 
     // MARK: ProfileRepository
 
     func fetchMyProfile() async throws -> Profile? {
         try await begin()
-        return profile
+        return withJoinLock(profile)
     }
 
     func updateProfile(_ input: ProfileInput) async throws -> Profile {
@@ -985,8 +1053,8 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         }
     }
 
-    /// One campus in the mock, so `campus` isn't checked.
-    func changes(campus: UUID) -> AsyncStream<GameChanges> {
+    /// One region in the mock, so `campus` isn't checked.
+    func changes(campus: University) -> AsyncStream<GameChanges> {
         AsyncStream { continuation in
             let listener = UUID()
             gameChangeListeners[listener] = continuation
@@ -1081,12 +1149,13 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         return game
     }
 
-    /// The map's rules: not cancelled, ended or full, starting within 7 days, newest bump first.
+    /// The map's rules: not cancelled or ended, starting within 7 days, newest bump first. Full
+    /// games stay on the map.
     /// - Parameter candidates: The games this reader may see.
     /// - Returns: The ones that belong on the map, in map order.
     private func onTheMap(_ candidates: [Game]) -> [Game] {
         candidates
-            .filter { !$0.isCancelled && !$0.hasEnded(now: now) && !$0.isFull }
+            .filter { !$0.isCancelled && !$0.hasEnded(now: now) }
             .filter { $0.startsAt.timeIntervalSince(now) < GameDraft.postingWindow }
             .sorted { ($0.repostedAt ?? $0.createdAt) > ($1.repostedAt ?? $1.createdAt) }
     }

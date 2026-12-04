@@ -320,8 +320,24 @@ final class PushNotificationService {
             _ = try await games.joinGame(id: gameID)
         } catch let error as DomainError where error == .full {
             await announceSpotTaken()
+        } catch let error as DomainError where error == .joinLocked {
+            await announceJoinLocked()
         } catch {
             logger.error("Count me in failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// "Count me in" from a notification while a join lockout runs.
+    private func announceJoinLocked() async {
+        let content = UNMutableNotificationContent()
+        content.title = String.app("Joining is paused for a bit")
+        content.body = String.app("You've left a lot of plans right after joining. You can join again soon.")
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        do {
+            try await system.add(request)
+        } catch {
+            logger.error("Join locked notice failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
