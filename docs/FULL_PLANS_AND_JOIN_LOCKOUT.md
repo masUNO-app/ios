@@ -60,6 +60,7 @@ Most of the "look and bookmark only" experience already exists. A full plan's de
 
 - **Reset:** strikes drop to zero after 24 hours with no new strike.
 - **What's blocked:** only joining. You can still browse, bookmark, set spot alerts, chat in plans you're in, host your own plans, and leave plans. Leaving is never blocked, so no one gets stuck in a plan.
+- **Exempt:** the two App Review accounts never get strikes (`private.join_lockout_exempt`, by email, so a re-created account stays exempt; `20261207000100_review_accounts_skip_lockout`). Reviewers join and leave a lot.
 
 ### Backend (new migration, e.g. `20261206000000_join_lockout.sql`)
 - **New table** `private.join_strikes`:
