@@ -13,6 +13,10 @@ final class UnavailableBackend: AuthService, GameRepository, ProfileRepository, 
     func signIn(at school: University) async throws { throw DomainError.offline }
     func signUp(email: String, password: String) async throws { throw DomainError.offline }
     func signIn(email: String, password: String) async throws { throw DomainError.offline }
+    func verifyEmail(_ email: String, code: String) async throws { throw DomainError.offline }
+    func resendVerification(to email: String) async throws { throw DomainError.offline }
+    func requestPasswordReset(for email: String) async throws { throw DomainError.offline }
+    func resetPassword(email: String, code: String, newPassword: String) async throws { throw DomainError.offline }
     func refreshStatus() async throws { throw DomainError.offline }
     func redeemInvite(_ code: String) async throws { throw DomainError.offline }
     func waitlistPosition() async throws -> Int? { throw DomainError.offline }
@@ -34,7 +38,7 @@ final class UnavailableBackend: AuthService, GameRepository, ProfileRepository, 
     func cancelGame(id: UUID) async throws -> Game { throw DomainError.offline }
     func joinGame(id: UUID) async throws -> Game { throw DomainError.offline }
     func leaveGame(id: UUID) async throws -> Game { throw DomainError.offline }
-    func changes(campus: UUID) -> AsyncStream<GameChanges> { AsyncStream { $0.finish() } }
+    func changes(campus: University) -> AsyncStream<GameChanges> { AsyncStream { $0.finish() } }
     func setBookmark(id: UUID, on: Bool) async throws -> Game { throw DomainError.offline }
     func setSpotAlert(id: UUID, on: Bool) async throws -> Game { throw DomainError.offline }
     func importBookmarks(ids: [UUID], alertIDs: [UUID]) async throws { throw DomainError.offline }
@@ -56,17 +60,18 @@ final class UnavailableBackend: AuthService, GameRepository, ProfileRepository, 
     func block(userID: UUID) async throws { throw DomainError.offline }
     func unblock(userID: UUID) async throws { throw DomainError.offline }
     func fetchBlockedPeople() async throws -> [PersonSummary] { throw DomainError.offline }
+    func sendFeedback(_ kind: FeedbackKind, message: String, appVersion: String?, device: String?) async throws { throw DomainError.offline }
 
     func fetchMessages(gameID: UUID, before: Date?, limit: Int) async throws -> [ChatMessage] { throw DomainError.offline }
     func fetchMessages(gameID: UUID, since: Date) async throws -> [ChatMessage] { throw DomainError.offline }
-    func sendMessage(gameID: UUID, body: String, clientID: UUID) async throws -> ChatMessage { throw DomainError.offline }
+    func sendMessage(gameID: UUID, body: String, clientID: UUID, mentions: [UUID]) async throws -> ChatMessage { throw DomainError.offline }
     func acceptChatRules() async throws { throw DomainError.offline }
     func markRead(gameID: UUID) async throws { throw DomainError.offline }
     func fetchUnreadCounts() async throws -> [UUID: Int] { throw DomainError.offline }
     func updates(gameID: UUID) -> AsyncStream<ChatUpdate> { AsyncStream { $0.finish() } }
 
     func fetchAppConfig() async throws -> AppConfig { throw DomainError.offline }
-    func fetchActivities() async throws -> [Activity] { throw DomainError.offline }
+    func fetchCatalog() async throws -> Catalog { throw DomainError.offline }
     func fetchUniversities() async throws -> [University] { throw DomainError.offline }
 }
 #endif

@@ -1,4 +1,4 @@
--- Guest browsing (1.0, SPEC R7-15): signed out, `guest_games` shows a campus's open games without
+-- Guest browsing (1.0, SPEC R7-15): signed out, `guest_games` shows a campus's games (open and full) without
 -- names, and it's the only game read `anon` has.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -85,10 +85,11 @@ select is(
           'going_count', 'spots_left', 'place_name', 'place_address', 'lat', 'lng', 'reposted_at', 'created_at', 'sort_at'],
     'no names, note, meet-up spot or per-viewer columns'
 );
-select is_empty(
-    $$ select 1 from public.guest_games((select id from public.university_lookup where email_domain = 'tec.mx'))
-       where id = (select id from game_ids where name = 'full') $$,
-    'full games are left out'
+select is(
+    (select array[going_count, spots_left, capacity]
+     from public.guest_games((select id from public.university_lookup where email_domain = 'tec.mx'))
+     where id = (select id from game_ids where name = 'full')),
+    array[2, 0, 2], 'full games stay, with no room left'
 );
 select is_empty(
     $$ select 1 from public.guest_games((select id from public.university_lookup where email_domain = 'tec.mx'))

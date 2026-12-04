@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct DomainModelTests {
     @Test(arguments: [
-        ("full", DomainError.full), ("cancelled", .cancelled), ("ended", .ended), ("blocked", .blocked),
+        ("full", DomainError.full), ("join_locked", .joinLocked), ("cancelled", .cancelled), ("ended", .ended), ("blocked", .blocked),
         ("not_found", .notFound), ("not_allowed", .notAllowed), ("limit_reached", .limitReached),
         ("capacity_below_going", .capacityBelowGoing), ("invalid_time", .invalidTime),
         ("invalid_text", .invalidText), ("invalid_input", .invalidInput),
@@ -69,10 +69,11 @@ struct MockGameRulesTests {
         )
     }
 
-    @Test func mapHidesCancelledEndedAndFull() async throws {
+    /// Full games stay on the map, greyed out, so a busy campus doesn't look empty.
+    @Test func mapHidesCancelledAndEndedButKeepsFull() async throws {
         let ids = try await backend.fetchMapGames().map(\.id)
         #expect(ids.contains(MockFixtures.GameID.open))
-        #expect(!ids.contains(MockFixtures.GameID.full))
+        #expect(ids.contains(MockFixtures.GameID.full))
         #expect(!ids.contains(MockFixtures.GameID.ended))
         #expect(!ids.contains(MockFixtures.GameID.cancelled))
         #expect(ids.first == MockFixtures.GameID.bumped)
@@ -185,6 +186,60 @@ struct MockGameRulesTests {
         #expect(kinds.suffix(2) == [.joined, .left])
     }
 
+    // MARK: Join lockout
+
+    /// Joins and leaves `id` right away, `times` times: a strike each.
+    private func cheese(_ id: UUID, times: Int) async throws {
+        for _ in 0..<times {
+            _ = try await backend.joinGame(id: id)
+            _ = try await backend.leaveGame(id: id)
+        }
+    }
+
+    @Test func quickLeavesPastThreeLockJoining() async throws {
+        let id = MockFixtures.GameID.open
+        try await cheese(id, times: 3)
+        #expect(backend.joinStrikes == 3)
+        #expect(try await backend.fetchMyProfile()?.joinLockedUntil == nil)
+        #expect(try await backend.fetchMyProfile()?.joinStrikes == 3)
+
+        try await cheese(id, times: 1)
+        let profile = try await backend.fetchMyProfile()
+        #expect(profile?.joinLockedUntil == backend.now.addingTimeInterval(5 * 60))
+        await #expect(throws: DomainError.joinLocked) { try await backend.joinGame(id: id) }
+        // Five minutes later it opens again; the next quick leave locks for 15.
+        backend.now = backend.now.addingTimeInterval(5 * 60 + 1)
+        try await cheese(id, times: 1)
+        #expect(backend.joinLockedUntil == backend.now.addingTimeInterval(15 * 60))
+    }
+
+    @Test func slowCancelledAndChangedLeavesAreNotStrikes() async throws {
+        // A plan that's still on after two hours.
+        let later = try #require(try await backend.fetchMapGames().first {
+            !$0.isFull && $0.myRole == nil && $0.endsAt > backend.now.addingTimeInterval(JoinLockout.strikeWindow + 3600)
+        })
+        _ = try await backend.joinGame(id: later.id)
+        backend.now = backend.now.addingTimeInterval(JoinLockout.strikeWindow + 60)
+        _ = try await backend.leaveGame(id: later.id)
+        #expect(backend.joinStrikes == 0, "two hours after joining")
+        let id = try #require(try await backend.fetchMapGames().first { !$0.isFull && $0.myRole == nil }?.id)
+
+        _ = try await backend.joinGame(id: id)
+        backend.cancelAsHost(id: id)
+        _ = try await backend.leaveGame(id: id)
+        #expect(backend.joinStrikes == 0, "a cancelled plan")
+    }
+
+    @Test func aDayWithoutAStrikeStartsOver() async throws {
+        try await cheese(MockFixtures.GameID.open, times: 4)
+        backend.now = backend.now.addingTimeInterval(JoinLockout.resetAfter + 60)
+        #expect(try await backend.fetchMyProfile()?.joinStrikes == 0)
+        #expect(try await backend.fetchMyProfile()?.joinLockedUntil == nil)
+        backend.addJoinStrike()
+        #expect(backend.joinStrikes == 1)
+        #expect(backend.joinLockedUntil == nil || backend.joinLockedUntil! <= backend.now)
+    }
+
     @Test func nextErrorSimulatesOffline() async throws {
         backend.nextError = .offline
         await #expect(throws: DomainError.offline) { try await backend.fetchMapGames() }
@@ -204,8 +259,9 @@ struct MockSafetyTests {
 
         let who = try await backend.fetchAttendees(gameID: MockFixtures.GameID.hosting)
         #expect(!who.map(\.id).contains(MockFixtures.alex.id))
-        // The count still includes them (C9).
-        #expect(try await backend.fetchGame(id: MockFixtures.GameID.hosting).goingCount == 3)
+        // A host/player block removes the player's active RSVP and frees the actual spot.
+        let hosted = try await backend.fetchGame(id: MockFixtures.GameID.hosting)
+        #expect(hosted.goingCount == 2)
     }
 
     @Test func joiningAGameWithSomeoneBlockedFails() async throws {
@@ -235,6 +291,18 @@ struct MockSafetyTests {
         #expect(try await backend.fetchGuestGames(campus: MockFixtures.otherCampus.id).isEmpty)
     }
 
+    /// Signed out, a campus's map has its in-person plans; online ones, from every campus, come from
+    /// `guest_online_games`, nameless too.
+    @Test func guestsBrowseOnlinePlansApart() async throws {
+        let backend = MockBackend(state: .signedOut(expired: false), esports: true)
+        let campus = try await backend.fetchGuestGames(campus: MockFixtures.tec.id)
+        let online = try await backend.fetchGuestOnlineGames()
+        #expect(!campus.contains { $0.place.isVirtual })
+        #expect(!online.isEmpty)
+        #expect(online.allSatisfy { $0.place.isVirtual && $0.host.isHidden && $0.notes == nil })
+        #expect(Set(online.compactMap(\.hostCity)).count > 1)
+    }
+
     @Test func cannotBlockYourself() async throws {
         await #expect(throws: DomainError.invalidInput) { try await backend.block(userID: backend.me.id) }
     }
@@ -242,6 +310,14 @@ struct MockSafetyTests {
     @Test func reportsAreRecorded() async throws {
         try await backend.report(.game(MockFixtures.GameID.open), reason: .spam, note: nil)
         #expect(backend.reports.count == 1)
+    }
+
+    @Test func feedbackIsRecordedTrimmed() async throws {
+        try await backend.sendFeedback(.idea, message: "  Filter by time  ", appVersion: "1.0 (1)", device: nil)
+        #expect(backend.feedback.map(\.message) == ["Filter by time"])
+        await #expect(throws: DomainError.invalidInput) {
+            try await backend.sendFeedback(.bug, message: "   ", appVersion: nil, device: nil)
+        }
     }
 }
 
@@ -277,13 +353,17 @@ struct MockAuthTests {
         #expect(auth.state == .signedOut(expired: false))
     }
 
-    /// N36: a school address signs up with a password and waits for the team.
+    /// N36, N39: a school address signs up with a password, enters the emailed code, and waits for the team.
     @Test func passwordSignUpWaitsForApproval() async throws {
         let auth = MockBackend(state: .signedOut(expired: false))
         await #expect(throws: DomainError.emailNotAllowed) { try await auth.signUp(email: "someone@gmail.com", password: "long-enough") }
         #expect(auth.state == .signedOut(expired: false))
 
         try await auth.signUp(email: "A0123@tec.mx", password: "long-enough")
+        #expect(auth.state == .signedOut(expired: false))
+        await #expect(throws: DomainError.emailNotVerified) { try await auth.signIn(email: "a0123@tec.mx", password: "long-enough") }
+        await #expect(throws: DomainError.invalidCode) { try await auth.verifyEmail("a0123@tec.mx", code: "000000") }
+        try await auth.verifyEmail("a0123@tec.mx", code: MockFixtures.emailCode)
         #expect(auth.state == .pendingApproval)
         await #expect(throws: DomainError.pendingApproval) { try await auth.completeProfile(input) }
         await #expect(throws: DomainError.emailTaken) { try await auth.signUp(email: "a0123@tec.mx", password: "another-one") }
@@ -508,6 +588,45 @@ struct GuestBrowsingTests {
         #expect(lineup.accessibilityLabel.contains("\(game.goingCount) going"))
     }
 
+    @Test func someoneInLineCanBrowseAndGoBackToTheLine() async {
+        let auth = MockBackend(state: .pendingApproval)
+        let app = AppViewModel(auth: auth, catalog: auth, defaults: Self.freshDefaults())
+        let games = store(auth)
+        #expect(app.session == .onboarding)
+        await app.browseAsGuest(campus: MockFixtures.tec, store: games)
+        #expect(app.session == .guest)
+        #expect(app.isWaitingInLine)
+        app.endGuestBrowsing(store: games)
+        #expect(app.session == .onboarding)
+        #expect(OnboardingViewModel(auth: auth, catalog: auth).path == [.pending])
+    }
+
+    @Test func allSetHoldsTheMapUntilGoToTheMap() {
+        let auth = MockBackend()
+        let app = AppViewModel(auth: auth, catalog: auth, defaults: Self.freshDefaults())
+        #expect(app.session == .signedIn)
+        app.holdOnboarding(true)
+        #expect(app.session == .onboarding)
+        app.holdOnboarding(false)
+        #expect(app.session == .signedIn)
+    }
+
+    @Test func aKeptPracticePlanOpensOnceTheMapIsUp() {
+        let auth = MockBackend()
+        let app = AppViewModel(auth: auth, catalog: auth, defaults: Self.freshDefaults())
+        let plan = PracticeRound.suggestedPlan(for: MockFixtures.activity("basketball"))
+        app.holdOnboarding(true)
+        app.keepPracticePlan(plan)
+        app.openPracticePlanIfKept()
+        #expect(app.sheet == nil, "Not while You're all set is up")
+        app.holdOnboarding(false)
+        app.openPracticePlanIfKept()
+        #expect(app.sheet == .practicePlan(plan))
+        app.sheet = nil
+        app.openPracticePlanIfKept()
+        #expect(app.sheet == nil, "Once")
+    }
+
     @Test func browseAsGuestShowsTheMapSession() async {
         let auth = MockBackend(state: .signedOut(expired: false))
         let app = AppViewModel(auth: auth, catalog: auth, defaults: Self.freshDefaults())
@@ -628,20 +747,17 @@ struct OnboardingFlowTests {
         return (OnboardingViewModel(auth: auth, catalog: auth, campus: MockFixtures.tec), auth)
     }
 
-    @Test func newStudentGoesThroughQuickCheckSchoolAndVerified() async {
+    @Test func newStudentGoesThroughFindYourSchoolToTheProfile() async {
         let (model, auth) = model()
         #expect(model.path.isEmpty)
-        model.getStarted()
-        #expect(model.isSignInSheetPresented)
         model.findMySchool()
-        #expect(!model.isSignInSheetPresented)
         #expect(model.path == [.findSchool])
 
         await model.loadSchools()
         #expect(model.selectedSchool == MockFixtures.tec)
         await model.continueWithSchool()
         #expect(auth.state == .needsProfile)
-        #expect(model.path == [.findSchool, .verified])
+        #expect(model.path == [.findSchool, .about])
         #expect(model.firstName == "Emilio")
         #expect(model.lastName == "Garza")
     }
@@ -692,6 +808,8 @@ struct OnboardingFlowTests {
     @Test func comingBackPicksUpWhereTheSessionIs() {
         #expect(model(.signedOut(expired: false)).0.path.isEmpty)
         #expect(model(.signedOut(expired: true)).0.path == [.signIn])
+        #expect(model(.needsEmailVerification(email: "a0123@tec.mx")).0.path == [.verifyEmail])
+        #expect(model(.needsEmailVerification(email: "a0123@tec.mx")).0.codeEmail == "a0123@tec.mx")
         #expect(model(.pendingApproval).0.path == [.pending])
         #expect(model(.needsProfile).0.path == [.about])
         #expect(model(.needsProfile).0.firstName == "Emilio")
@@ -712,22 +830,20 @@ struct OnboardingFlowTests {
         #expect(wrong.signInError == "That email and password don't match.")
     }
 
-    /// N36: Create account → We're checking your account → (approved) → You're in → profile.
+    /// N36: Skip the tour → Make it official → in line → (approved) → Make it yours.
     @Test func newStudentSignsUpWaitsAndGetsIn() async {
         let (model, auth) = model()
-        model.getStarted()
-        model.createAccount()
-        #expect(!model.isSignInSheetPresented)
+        model.skipTour()
         #expect(model.path == [.signUp])
 
         model.email = " A0123@Tec.mx "
         model.password = "short"
-        await model.submitSignUp()
+        await model.signUpWithCode()
         #expect(model.passwordError == "Pick a stronger password: at least 8 characters.")
         #expect(auth.state == .signedOut(expired: false))
 
         model.password = "long-enough"
-        await model.submitSignUp()
+        await model.signUpWithCode()
         #expect(model.passwordError == nil)
         #expect(auth.state == .pendingApproval)
         #expect(model.path == [.pending])
@@ -740,14 +856,139 @@ struct OnboardingFlowTests {
         auth.approveSignUp()
         await model.checkApproval()
         #expect(auth.state == .needsProfile)
-        #expect(model.path == [.verified])
+        #expect(model.path == [.about])
+    }
+
+    /// 0R: Welcome → What do you play? → How do you want to start? → the pretend plan → Make it official.
+    @Test func practiceRoundJoinsAPretendPlanThenMakesItOfficial() {
+        let (model, _) = model()
+        let basketball = MockFixtures.activity("basketball"), soccer = MockFixtures.activity("soccer")
+        model.showHowItWorks()
+        #expect(model.path == [.sports])
+
+        model.continueFromSports()
+        #expect(model.path == [.sports], "Nothing picked yet")
+        model.togglePick(soccer)
+        model.togglePick(basketball)
+        #expect(model.practiceSport == soccer)
+        #expect(model.interests == [soccer, basketball])
+        model.togglePick(soccer)
+        #expect(model.practiceSport == basketball, "The first pick still on is the practice's")
+        model.continueFromSports()
+        #expect(model.path == [.sports, .start])
+
+        model.startPractice()
+        #expect(model.path == [.sports, .start, .practice(.join)])
+        #expect(model.practiceDoneLine == nil)
+        model.takePracticeSpot()
+        #expect(model.path.last == .practiceJoined)
+        #expect(model.practiceDoneLine != nil)
+        model.makeItOfficial()
+        #expect(model.path.last == .signUp)
+        #expect(model.planToPost == nil, "Only Keep this plan keeps a plan")
+    }
+
+    @Test func keepThisPlanSavesThePracticePlanForMakeAPlan() {
+        let (model, _) = model()
+        model.togglePick(MockFixtures.activity("tennis"))
+        model.practiceMode = .host
+        model.startPractice()
+        #expect(model.path == [.practice(.host)])
+
+        var plan = model.currentPracticePlan
+        #expect(plan.activity.slug == "tennis")
+        #expect(plan.capacity == 4)
+        plan.title = "Night doubles"
+        plan.capacity = 6
+        model.makePracticePlan(plan)
+        #expect(model.planToPost == nil)
+        model.keepPracticePlan()
+        #expect(model.path.last == .signUp)
+        #expect(model.planToPost == plan)
+    }
+
+    @Test func endingThePracticeGoesBackToHowToStart() {
+        let (model, _) = model()
+        model.path = [.sports, .start, .practice(.join), .practiceJoined, .practice(.host)]
+        model.endPractice()
+        #expect(model.path == [.sports, .start])
+    }
+
+    @Test func agreeingToTheRulesHoldsOnboardingForAllSet() async {
+        let (model, auth) = model(.needsGuidelines)
+        var holds: [Bool] = []
+        model.holdsOnboarding = { holds.append($0) }
+        model.path = [.guidelines]
+        await model.agreeToGuidelines()
+        #expect(auth.state == .signedIn(userID: auth.me.id))
+        #expect(model.path == [.guidelines, .allSet])
+        #expect(holds == [true])
+        model.finishOnboarding()
+        #expect(holds == [true, false])
+    }
+
+    @Test func aFailedAgreeLetsGoOfTheHold() async {
+        let (model, auth) = model(.needsGuidelines)
+        var holds: [Bool] = []
+        model.holdsOnboarding = { holds.append($0) }
+        auth.nextError = .offline
+        await model.agreeToGuidelines()
+        #expect(model.guidelinesError != nil)
+        #expect(holds == [true, false])
+        #expect(!model.path.contains(.allSet))
+    }
+
+    @Test func theLineSaysHowManyAreAhead() async {
+        let (model, auth) = model()
+        model.email = "a0123@tec.mx"
+        model.password = "long-enough"
+        await model.signUpWithCode()
+        #expect(auth.state == .pendingApproval)
+        await model.loadWaitlistPosition()
+        let position = try! #require(model.waitlistPosition)
+        let ahead = position - 1
+        #expect(model.waitlistAheadLine == (ahead == 0 ? "You're next" : ahead == 1 ? "1 person ahead of you" : "\(ahead) people ahead of you"))
+    }
+
+    /// 1.0: Welcome's carousel is the server's catalog, so esports join it once the catalog serves them.
+    @Test func welcomeCarouselFollowsTheCatalog() {
+        #expect(PracticeRound.welcomeSports(from: []) == PracticeRound.welcomeSports)
+        let carousel = PracticeRound.welcomeSports(from: Activity.esports + Activity.builtIn)
+        #expect(carousel.map(\.slug) == ["basketball", "tennis", "soccer", "volleyball", "padel", "valorant", "csgo", "league", "gta6",
+            "minecraft", "fortnite", "deadlock", "rocketleague", "tekken", "streetfighter", "roblox", "mariokart", "smash", "overwatch", "marvelrivals"])
+
+        var retired = MockFixtures.activity("padel")
+        retired.active = false
+        #expect(!PracticeRound.welcomeSports(from: Activity.builtIn.filter { $0.slug != "padel" } + [retired]).contains(retired))
+
+        let valorant = MockFixtures.activity("valorant")
+        let court = PracticeRound.welcomeCourt(for: valorant)
+        #expect(court.capacity == 5)
+        #expect(court.people.count == 4)
+        #expect(PracticeRound.welcomeCall(for: valorant) == "Need a fifth for Valorant")
+        #expect(PracticeRound.suggestedPlan(for: valorant).title == "Valorant night")
+    }
+
+    @Test func practicePlansAreOnlyPretend() {
+        let soccer = MockFixtures.activity("soccer")
+        let now = Date.now
+        let join = PracticeRound.joinPlan(for: soccer, campus: MockFixtures.tec, now: now)
+        #expect(join.spotsLeft == 8)
+        #expect(join.isSoon(now: now))
+        #expect(join.place.name == "Tec soccer field")
+        let others = PracticeRound.otherPins(besides: soccer, now: now)
+        #expect(others.count == 4)
+        #expect(!others.contains { $0.plan.activity == soccer })
+        let mine = PracticeRound.hostedPlan(PracticeRound.suggestedPlan(for: soccer), campus: nil, now: now)
+        #expect(mine.isHostedByMe)
+        #expect(mine.startsAt.timeIntervalSince(now) >= 3600)
     }
 
     @Test func signUpNamesTheCampusWhenTheAddressIsNotAllowed() async {
         let (model, auth) = model()
         model.email = "someone@gmail.com"
         model.password = "long-enough"
-        await model.submitSignUp()
+        await model.signUpWithCode()
         #expect(model.signUpError == "masUNO is just for Tec students right now. Use your Tec school account.")
         #expect(auth.state == .signedOut(expired: false))
     }
@@ -756,7 +997,7 @@ struct OnboardingFlowTests {
         let (model, auth) = model()
         model.email = "a0123@tec.mx"
         model.password = "long-enough"
-        await model.submitSignUp()
+        await model.signUpWithCode()
         await model.signOutWhilePending()
         #expect(auth.state == .signedOut(expired: false))
         #expect(model.path.isEmpty)
@@ -778,6 +1019,221 @@ struct OnboardingFlowTests {
 }
 
 /// The wire formats in `docs/API.md`, with no server involved.
+/// N39: the emailed code at sign-up and for a forgotten password, against the mock (code 123456).
+@MainActor
+struct EmailCodeTests {
+    private func model(_ state: AuthState = .signedOut(expired: false)) -> (OnboardingViewModel, MockBackend) {
+        let auth = MockBackend(state: state)
+        return (OnboardingViewModel(auth: auth, catalog: auth, campus: MockFixtures.tec), auth)
+    }
+
+    private func signedUp() async -> (OnboardingViewModel, MockBackend) {
+        let (model, auth) = model()
+        model.path = [.signUp]
+        model.email = " A0123@Tec.mx "
+        model.password = "long-enough"
+        await model.submitSignUp()
+        return (model, auth)
+    }
+
+    @Test func createAccountAsksForTheCodeBeforeAnythingElse() async {
+        let (model, auth) = await signedUp()
+        #expect(model.path == [.signUp, .verifyEmail])
+        #expect(model.codeEmail == "a0123@tec.mx")
+        #expect(model.codeSentAt != nil)
+        #expect(model.password.isEmpty)
+        #expect(auth.state == .signedOut(expired: false))
+    }
+
+    @Test func aWrongOrShortCodeSaysSoAndPointsAtTheField() async {
+        let (model, auth) = await signedUp()
+        model.code = "123"
+        await model.submitCode()
+        #expect(model.codeError == DomainError.invalidCode.message)
+        #expect(auth.state == .signedOut(expired: false))
+
+        model.code = "000000"
+        await model.submitCode()
+        #expect(model.codeError == DomainError.invalidCode.message)
+        #expect(model.firstInvalidField(on: .verifyEmail) == .code)
+        #expect(model.errorSummary(on: .verifyEmail) == DomainError.invalidCode.message)
+        #expect(model.path == [.signUp, .verifyEmail])
+    }
+
+    @Test func theRightCodeJoinsTheWaitlist() async {
+        let (model, auth) = await signedUp()
+        model.code = MockFixtures.emailCode
+        await model.submitCode()
+        #expect(model.codeError == nil)
+        #expect(model.code.isEmpty)
+        #expect(auth.state == .pendingApproval)
+        #expect(model.path == [.pending])
+    }
+
+    @Test func anInviteCodeFromCreateAccountIsUsedOnceTheEmailIsVerified() async {
+        let (model, auth) = model()
+        model.email = "a0123@tec.mx"
+        model.password = "long-enough"
+        model.inviteCode = "play-4nwe"
+        await model.submitSignUp()
+        #expect(model.inviteCode == "play-4nwe")
+        model.code = MockFixtures.emailCode
+        await model.submitCode()
+        #expect(auth.state == .needsProfile)
+        #expect(model.path == [.about])
+        #expect(model.inviteCode.isEmpty)
+    }
+
+    @Test func withSignUpOpenTheCodeIsEnoughToGetIn() async {
+        let (model, auth) = model()
+        auth.autoApprovesSignUps = true
+        model.email = "a0123@tec.mx"
+        model.password = "long-enough"
+        await model.signUpWithCode()
+        #expect(auth.state == .needsProfile)
+        #expect(model.path == [.about])
+        #expect(model.firstName == "Emilio")
+    }
+
+    @Test func aNewCodeWaitsAMinute() async {
+        let (model, _) = await signedUp()
+        await model.resendCode()
+        #expect(model.codeError == DomainError.tooManyAttempts.message)
+        let sent = Date(timeIntervalSinceReferenceDate: 1000)
+        #expect(model.secondsUntilResend(at: sent.addingTimeInterval(0.5), sentAt: sent) == 60)
+        #expect(model.secondsUntilResend(at: sent.addingTimeInterval(30), sentAt: sent) == 30)
+        #expect(model.secondsUntilResend(at: sent.addingTimeInterval(60), sentAt: sent) == 0)
+        #expect(model.secondsUntilResend(at: sent, sentAt: nil) == 0)
+    }
+
+    @Test func aNewCodeAfterTheMinuteSaysWhereItWent() async {
+        let (model, auth) = await signedUp()
+        auth.now = auth.now.addingTimeInterval(61)
+        await model.resendCode()
+        #expect(model.codeError == nil)
+        #expect(model.codeNotice == "We sent a new code to a0123@tec.mx.")
+    }
+
+    @Test func signingInBeforeTheCodeOpensTheCodeStep() async {
+        let (first, auth) = await signedUp()
+        _ = first
+        let model = OnboardingViewModel(auth: auth, catalog: auth, campus: MockFixtures.tec)
+        model.path = [.signIn]
+        model.email = "a0123@tec.mx"
+        model.password = "long-enough"
+        await model.submitSignIn()
+        #expect(model.signInError == nil)
+        #expect(model.path == [.signIn, .verifyEmail])
+        #expect(model.codeEmail == "a0123@tec.mx")
+        model.code = MockFixtures.emailCode
+        await model.submitCode()
+        #expect(auth.state == .pendingApproval)
+        #expect(model.path == [.pending])
+    }
+
+    @Test func aDifferentEmailGoesBackToCreateAccountWithTheAddressToFix() async {
+        let (model, _) = await signedUp()
+        await model.useDifferentEmail()
+        #expect(model.path == [.signUp])
+        #expect(model.email == "a0123@tec.mx")
+        #expect(model.codeEmail == "a0123@tec.mx")
+        #expect(model.codeSentAt == nil)
+    }
+
+    @Test func aSavedSessionWithoutItsCodeSignsOutToUseAnotherEmail() async {
+        let (model, auth) = model(.needsEmailVerification(email: "a0123@tec.mx"))
+        await model.sendFirstCodeIfNeeded()
+        await model.useDifferentEmail()
+        #expect(auth.state == .signedOut(expired: false))
+        #expect(model.path == [.signUp])
+    }
+
+    @Test func codesAreSixDigitsWhateverTheSpacing() {
+        #expect(OnboardingViewModel.completeCode("123456") == "123456")
+        #expect(OnboardingViewModel.completeCode(" 123 456 ") == "123456")
+        #expect(OnboardingViewModel.completeCode("123-456") == "123456")
+        #expect(OnboardingViewModel.completeCode("12345") == nil)
+        #expect(OnboardingViewModel.completeCode("1234567") == nil)
+        #expect(OnboardingViewModel.completeCode("12345a") == nil)
+        #expect(OnboardingViewModel.completeCode("١٢٣٤٥٦") == nil)
+    }
+
+    // MARK: Forgot your password
+
+    @Test func forgotPasswordNeedsAnEmailFirst() async {
+        let (model, _) = model()
+        model.path = [.signIn]
+        await model.forgotPassword()
+        #expect(model.signInEmailError == "Type your email first, and we'll send it a code.")
+        #expect(model.firstInvalidField(on: .signIn) == .email)
+        #expect(model.path == [.signIn])
+    }
+
+    @Test func aResetCodeSetsANewPasswordAndSignsIn() async {
+        let (model, auth) = await signedUp()
+        model.code = MockFixtures.emailCode
+        await model.submitCode()
+        await model.signOutWhilePending()
+        auth.now = auth.now.addingTimeInterval(61)
+
+        model.path = [.signIn]
+        model.email = "a0123@tec.mx"
+        await model.forgotPassword()
+        #expect(model.path == [.signIn, .resetPassword])
+        #expect(model.resetEmail == "a0123@tec.mx")
+
+        model.resetCode = "000000"
+        model.newPassword = "brand-new-one"
+        await model.submitReset()
+        #expect(model.resetError == DomainError.invalidCode.message)
+        #expect(model.firstInvalidField(on: .resetPassword) == .code)
+
+        model.resetCode = MockFixtures.emailCode
+        model.newPassword = "short"
+        await model.submitReset()
+        #expect(model.newPasswordError == DomainError.weakPassword.message)
+        #expect(model.firstInvalidField(on: .resetPassword) == .newPassword)
+
+        model.newPassword = "brand-new-one"
+        await model.submitReset()
+        #expect(model.resetError == nil)
+        #expect(auth.state == .pendingApproval)
+        #expect(model.path == [.pending])
+        #expect(model.newPassword.isEmpty)
+
+        try? await auth.signOut()
+        await #expect(throws: DomainError.invalidCredentials) { try await auth.signIn(email: "a0123@tec.mx", password: "long-enough") }
+        try? await auth.signIn(email: "a0123@tec.mx", password: "brand-new-one")
+        #expect(auth.state == .pendingApproval)
+    }
+
+    @Test func aResetAlsoVerifiesAnAccountThatNeverEnteredItsCode() async {
+        let (model, auth) = await signedUp()
+        auth.now = auth.now.addingTimeInterval(61)
+        model.path = [.signIn]
+        await model.forgotPassword()
+        model.resetCode = MockFixtures.emailCode
+        model.newPassword = "brand-new-one"
+        await model.submitReset()
+        #expect(auth.state == .pendingApproval)
+        #expect(model.path == [.pending])
+    }
+
+    @Test func anUnknownAddressGetsTheSameAnswer() async {
+        let (model, auth) = model()
+        model.path = [.signIn]
+        model.email = "nobody@tec.mx"
+        await model.forgotPassword()
+        #expect(model.signInError == nil)
+        #expect(model.path == [.signIn, .resetPassword])
+        model.resetCode = MockFixtures.emailCode
+        model.newPassword = "brand-new-one"
+        await model.submitReset()
+        #expect(model.resetError == DomainError.invalidCode.message)
+        #expect(auth.state == .signedOut(expired: false))
+    }
+}
+
 @MainActor
 struct LiveContractTests {
     private func decode<Row: Decodable>(_ json: String) throws -> Row {
@@ -799,6 +1255,22 @@ struct LiveContractTests {
         #expect(school.ssoProvider == .azure)
         #expect(school.signupEnabled)
         #expect(school.centerLongitude == -100.2895)
+    }
+
+    /// Illinois Tech: no SSO, students sign in with email codes, and its region says who shares its map.
+    @Test func anEmailCodeCampusIsListedWithItsRegion() throws {
+        let json = lookup.replacingOccurrences(of: "\"azure\"", with: "null")
+            .replacingOccurrences(of: "\"center_lng\":-100.2895", with: "\"center_lng\":-100.2895,\"region\":\"chicagoland\"")
+        let school = try #require((try decode(json) as UniversityRow).university)
+        #expect(school.ssoProvider == nil)
+        #expect(school.regionName == "chicagoland")
+        // A server from before regions: no region, so the app listens on the campus channel.
+        #expect(try #require((try decode(lookup) as UniversityRow).university).regionName == nil)
+    }
+
+    @Test func gamesChannelsMatchTheServer() {
+        #expect(gamesChannelName(region: "chicagoland") == "region:chicagoland:games")
+        #expect(gamesChannelName(campus: MockFixtures.tec.id) == "campus:00000000-0000-0000-0000-00000000b001:games")
     }
 
     /// A provider added after this build shipped: nobody could sign in there, so it isn't listed.
@@ -892,7 +1364,7 @@ struct LiveGameContractTests {
         return try #require(JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) as? [String: Any])
     }
 
-    private let catalog = ActivityCatalog { Activity.builtIn }
+    private let catalog = ActivityCatalog { Catalog.builtIn }
 
     /// A `game_cards` row the way Postgres formats it: microseconds and `+00:00`.
     private let card = """
@@ -907,11 +1379,102 @@ struct LiveGameContractTests {
      "has_blocked_attendee":false}
     """
 
+    @Test func aCardNamesTheHostsSchool() throws {
+        let row: GameCardRow = try decode(card.replacingOccurrences(of: "\"has_blocked_attendee\":false", with: "\"has_blocked_attendee\":false,\"host_school\":\"IIT\""))
+        let game = row.game(activity: catalog.activity(slug:))
+        #expect(game.hostSchool == "IIT")
+        #expect(game.hostLine(viewerCampus: "DePaul") == "IIT · Padel · Hosted by Sofía M.")
+        #expect(game.hostLine(viewerCampus: "IIT") == game.hostLine)
+        // A server from before regions sends no school.
+        #expect((try decode(card) as GameCardRow).hostSchool == nil)
+    }
+
+    @Test func aCardSaysWhereItsHostIsOnTheOnlineView() throws {
+        let row: GameCardRow = try decode(card.replacingOccurrences(
+            of: "\"has_blocked_attendee\":false",
+            with: "\"has_blocked_attendee\":false,\"host_country\":\"us\",\"host_city\":\"chicagoland\""
+        ))
+        let game = row.game(activity: catalog.activity(slug:))
+        #expect(game.hostCountry == "us" && game.hostCity == "chicagoland")
+        // A server from before the Online view sends neither.
+        let old = (try decode(card) as GameCardRow).game(activity: catalog.activity(slug:))
+        #expect(old.hostCountry == nil && old.hostCity == nil)
+    }
+
+    @Test func onlineMapPlacesDecode() throws {
+        let rows: [OnlineMapPlaceRow] = try decode("""
+        [{"id":"us","kind":"country","parent_id":null,"name":"United States","x":0.2264,"y":0.2893,"span":0.18},
+         {"id":"chicagoland","kind":"city","parent_id":"us","name":"Chicagoland","x":0.2566,"y":0.2723,"span":null},
+         {"id":"mars","kind":"planet","parent_id":null,"name":"Mars","x":0.5,"y":0.5,"span":0.1}]
+        """)
+        let places = rows.compactMap(\.place)
+        // A kind this build doesn't know is left out.
+        #expect(places.map(\.id) == ["us", "chicagoland"])
+        #expect(places[0].kind == .country && places[0].span == 0.18 && places[0].flag == "🇺🇸")
+        #expect(places[1].parentID == "us" && places[1].flag.isEmpty)
+    }
+
+    @Test func clearingJoinDetailsSendsNull() throws {
+        let id = UUID()
+        let blank = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SetJoinInfoParams(gameID: id, info: "  "))) as? [String: Any]
+        #expect(blank?["p_info"] is NSNull)
+        let set = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SetJoinInfoParams(gameID: id, info: " Code 7XK2 "))) as? [String: Any]
+        #expect(set?["p_info"] as? String == "Code 7XK2")
+    }
+
     @Test func postgresTimestampsParse() throws {
         let date = try #require(ServerTime.date(from: "2026-11-10T23:30:00.123456+00:00"))
         #expect(ServerTime.string(from: date) == "2026-11-10T23:30:00.123Z")
         #expect(ServerTime.date(from: "2026-11-10T17:30:00-06:00") == ServerTime.date(from: "2026-11-10T23:30:00Z"))
         #expect(ServerTime.date(from: "yesterday") == nil)
+    }
+
+    /// Every form PostgREST sends, with and without a fraction. Each one also parses the same as the
+    /// old two-step parse (fractional style, then whole seconds), so nothing changes for odd input.
+    @Test(arguments: [
+        ("2026-11-10T23:30:00+00:00", 1_794_353_400.0),
+        ("2026-11-10T23:30:00.123456+00:00", 1_794_353_400.123),
+        ("2026-11-10T23:30:00Z", 1_794_353_400.0),
+        ("2026-11-10T23:30:00.123Z", 1_794_353_400.123),
+        ("2026-11-10T17:30:00-06:00", 1_794_353_400.0),
+        ("2026-11-09T06:15:00.5+00:00", 1_794_204_900.5),
+        ("2026-11-09T06:15:00.5Z", 1_794_204_900.5),
+    ])
+    func serverTimestampForms(text: String, seconds: TimeInterval) throws {
+        let date = try #require(ServerTime.date(from: text))
+        #expect(abs(date.timeIntervalSince1970 - seconds) < 0.001)
+        let before = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text))
+            ?? (try? Date.ISO8601FormatStyle().parse(text))
+        #expect(date == before)
+    }
+
+    /// A time read from the server goes back unchanged, or editing a plan moves its start by a
+    /// millisecond and tells everyone going it changed. These all came back 1 ms early before.
+    @Test(arguments: ["02:32:14.652", "02:36:34.196", "02:36:34.800", "02:36:35.657", "02:36:36.114",
+                      "02:36:36.571", "02:29:52.891", "23:59:59.999", "00:00:00.000", "12:00:00.001"])
+    func serverTimeRoundTrips(time: String) throws {
+        let sent = "2026-12-02T\(time)Z"
+        let date = try #require(ServerTime.date(from: "2026-12-02T\(time)+00:00"))
+        #expect(ServerTime.string(from: date) == sent)
+        #expect(ServerTime.string(from: try #require(ServerTime.date(from: sent))) == sent)
+    }
+
+    /// Every millisecond of a second survives the trip, and sub-millisecond times still truncate,
+    /// so a filter's lower bound never moves past the row it came from.
+    @Test func everyMillisecondRoundTrips() throws {
+        for ms in 0..<1000 {
+            let sent = String(format: "2026-12-02T02:36:34.%03dZ", ms)
+            #expect(ServerTime.string(from: try #require(ServerTime.date(from: sent))) == sent)
+        }
+        let micro = try #require(ServerTime.date(from: "2026-11-10T23:30:00.123999+00:00"))
+        #expect(ServerTime.string(from: micro) == "2026-11-10T23:30:00.123Z")
+    }
+
+    @Test(arguments: ["yesterday", "", "2026-11-10", "2026-11-10T23:30:00.+00:00"])
+    func oddInputParsesAsBefore(text: String) {
+        let before = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text))
+            ?? (try? Date.ISO8601FormatStyle().parse(text))
+        #expect(ServerTime.date(from: text) == before)
     }
 
     @Test func gameCardRowBecomesAGame() throws {
@@ -958,6 +1521,33 @@ struct LiveGameContractTests {
         #expect(game.status(now: game.startsAt.addingTimeInterval(-60)) == .open)
     }
 
+    /// A `guest_online_games` row also says it's online and where its host's campus is.
+    @Test func guestOnlineRowIsOnlineWithItsHostsPlace() throws {
+        let row: GuestGameRow = try decode("""
+        {"id":"6f1c2a9e-2f7b-4a59-9d3e-1d2c3b4a5f61","activity_slug":"valorant","title":"Need a 5th",
+         "starts_at":"2026-11-10T23:30:00+00:00","duration_minutes":60,"ends_at":"2026-11-11T00:30:00+00:00",
+         "capacity":5,"going_count":4,"spots_left":1,"place_name":"Virtual","place_address":"Online",
+         "lat":41.83,"lng":-87.62,"reposted_at":null,"created_at":"2026-11-09T06:15:00+00:00",
+         "sort_at":"2026-11-09T06:15:00+00:00","is_virtual":true,"host_school":"IIT",
+         "host_country":"us","host_city":"chicagoland"}
+        """)
+        let game = row.game(activity: catalog.activity(slug:))
+        #expect(game.place.isVirtual)
+        #expect(game.hidesPeople)
+        #expect(game.hostSchool == "IIT")
+        #expect(game.hostCountry == "us" && game.hostCity == "chicagoland")
+    }
+
+    @Test func universityRowReadsItsPlaceOnTheDrawing() throws {
+        let row: UniversityRow = try decode("""
+        {"id":"6f1c2a9e-2f7b-4a59-9d3e-1d2c3b4a5f62","name":"Illinois Tech","short_name":"IIT",
+         "email_domain":"hawk.illinoistech.edu","sso_provider":null,"signup_enabled":true,
+         "center_lat":41.83,"center_lng":-87.62,"region":"chicagoland","country":"us","city":"chicagoland"}
+        """)
+        #expect(row.university?.country == "us")
+        #expect(row.university?.city == "chicagoland")
+    }
+
     @Test func guestGamesParamsNameTheCampus() throws {
         let params = try encoded(GuestGamesParams(campus: MockFixtures.tec.id))
         #expect(Set(params.keys) == ["p_university"])
@@ -986,7 +1576,7 @@ struct LiveGameContractTests {
 
         var served = Activity.builtIn
         served[0].labelEN = "Hoops"
-        let live = ActivityCatalog { served }
+        let live = ActivityCatalog { Catalog(kinds: ActivityKind.builtIn, activities: served) }
         await live.loadIfNeeded()
         #expect(live.activity(slug: "basketball").labelEN == "Hoops")
     }
@@ -1085,6 +1675,7 @@ struct InviteTests {
     private func waiting() async throws -> MockBackend {
         let auth = MockBackend(state: .signedOut(expired: false))
         try await auth.signUp(email: "a0123@tec.mx", password: "long-enough")
+        try await auth.verifyEmail("a0123@tec.mx", code: MockFixtures.emailCode)
         return auth
     }
 
@@ -1139,9 +1730,9 @@ struct InviteTests {
         model.email = "a0123@tec.mx"
         model.password = "long-enough"
         model.inviteCode = " play-4nwe "
-        await model.submitSignUp()
+        await model.signUpWithCode()
         #expect(auth.state == .needsProfile)
-        #expect(model.path == [.verified])
+        #expect(model.path == [.about])
         #expect(model.inviteError == nil)
         #expect(model.inviteCode.isEmpty)
     }
@@ -1152,7 +1743,7 @@ struct InviteTests {
         model.email = "a0123@tec.mx"
         model.password = "long-enough"
         model.inviteCode = "NOPE-NOPE"
-        await model.submitSignUp()
+        await model.signUpWithCode()
         #expect(auth.state == .pendingApproval)
         #expect(model.path == [.pending])
         #expect(model.signUpError == nil)
@@ -1164,7 +1755,7 @@ struct InviteTests {
         let (model, auth) = model()
         model.email = "a0123@tec.mx"
         model.password = "long-enough"
-        await model.submitSignUp()
+        await model.signUpWithCode()
         #expect(auth.state == .pendingApproval)
         #expect(model.path == [.pending])
         #expect(model.inviteError == nil)
@@ -1176,7 +1767,7 @@ struct InviteTests {
         let (model, auth) = model()
         model.email = "a0123@tec.mx"
         model.password = "long-enough"
-        await model.submitSignUp()
+        await model.signUpWithCode()
         await model.loadWaitlistPosition()
 
         model.inviteCode = MockFixtures.usedInviteCode
@@ -1188,7 +1779,7 @@ struct InviteTests {
         await model.redeemInviteWhileWaiting()
         #expect(auth.state == .needsProfile)
         #expect(model.inviteError == nil)
-        #expect(model.path == [.verified])
+        #expect(model.path == [.about])
         #expect(model.waitlistPosition == nil)
         #expect(model.firstName == "Emilio")
     }
@@ -1197,7 +1788,7 @@ struct InviteTests {
         let (model, _) = model()
         model.email = "a0123@tec.mx"
         model.password = "long-enough"
-        await model.submitSignUp()
+        await model.signUpWithCode()
         for _ in 1...5 {
             model.inviteCode = "WRONGONE"
             await model.redeemInviteWhileWaiting()
@@ -1233,7 +1824,7 @@ struct InviteTests {
         model.email = "a0123@tec.mx"
         model.password = "long-enough"
         model.inviteCode = " - "
-        await model.submitSignUp()
+        await model.signUpWithCode()
         await model.redeemInviteWhileWaiting()
         #expect(model.inviteError == nil)
         #expect(auth.state == .pendingApproval)
@@ -1247,7 +1838,7 @@ struct LiveInviteContractTests {
         try JSONDecoder().decode(Row.self, from: Data(json.utf8))
     }
 
-    private let catalog = ActivityCatalog { Activity.builtIn }
+    private let catalog = ActivityCatalog { Catalog.builtIn }
 
     @Test func inviteRowsBecomeInvites() throws {
         let rows: [InviteRow] = try decode("""
@@ -1289,6 +1880,16 @@ struct LiveInviteContractTests {
      "chat_rules_accepted_at":null
     """
 
+    @Test func myProfileReadsTheJoinLockAndAnOlderServerWithoutIt() throws {
+        let locked: MyProfileRow = try decode(profile + #","join_locked_until":"2026-12-06T18:05:00+00:00","join_strikes":4}"#)
+        let lock = locked.profile(activity: catalog.activity(slug:))
+        #expect(lock.joinLockedUntil == ISO8601DateFormatter().date(from: "2026-12-06T18:05:00Z"))
+        #expect(lock.joinStrikes == 4)
+        let older: MyProfileRow = try decode(profile + "}")
+        #expect(older.profile(activity: catalog.activity(slug:)).joinLockedUntil == nil)
+        #expect(older.profile(activity: catalog.activity(slug:)).joinStrikes == 0)
+    }
+
     @Test func myProfileReadsTheBadgeAndAnOlderServerWithoutIt() throws {
         let flagged: MyProfileRow = try decode(profile + #","is_beta_tester":true}"#)
         #expect(flagged.profile(activity: catalog.activity(slug:)).isBetaTester)
@@ -1314,5 +1915,16 @@ struct LiveInviteContractTests {
         let backend = MockBackend()
         let going = try await backend.fetchAttendees(gameID: MockFixtures.GameID.going)
         #expect(Set(going.filter(\.person.isBetaTester).map(\.id)) == MockFixtures.betaTesterIDs)
+    }
+}
+
+extension OnboardingViewModel {
+    /// Create account, then the code from the email, as a student does (N39). Stops after Create
+    /// account if that didn't reach Check your email.
+    func signUpWithCode() async {
+        await submitSignUp()
+        guard path.last == .verifyEmail else { return }
+        code = MockFixtures.emailCode
+        await submitCode()
     }
 }

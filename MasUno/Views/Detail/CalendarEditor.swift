@@ -14,10 +14,10 @@ struct CalendarEditor: UIViewControllerRepresentable {
         entry.title = event.title
         entry.startDate = event.startsAt
         entry.endDate = event.endsAt
-        entry.location = "\(event.place.name), \(event.place.address)"
+        entry.location = event.place.isVirtual ? event.place.displayName : "\(event.place.name), \(event.place.address)"
         entry.url = URL(string: "masuno://game/\(event.id.uuidString)")
         entry.notes = [
-            event.meetPoint.map { String(localized: "Meet-up spot: \($0)") },
+            event.meetPoint.map { String.app("Meet-up spot: \($0)") },
             event.notes,
         ]
         .compactMap { $0 }

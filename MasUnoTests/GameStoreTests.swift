@@ -171,12 +171,13 @@ struct GameStoreTests {
         try await eventually { backend.gameChangeListenerCount > 0 }
     }
 
-    @Test func aGameFillingOnAnotherPhoneLeavesTheMap() async throws {
+    @Test func aGameFillingOnAnotherPhoneStaysOnTheMapAsFull() async throws {
         let id = MockFixtures.GameID.open
         try await eventually { backend.gameChangeListenerCount > 0 }
         backend.fillGame(id: id)
         backend.announceGameChange([id])
-        try await eventually { !store.mapGames().contains { $0.id == id } }
+        // It stays, full, to bookmark or set a spot alert on.
+        try await eventually { store.mapGames().first { $0.id == id }?.isFull == true }
     }
 
     @Test func aGameWithRoomAgainComesBackToTheMap() async throws {
@@ -184,11 +185,11 @@ struct GameStoreTests {
         try await eventually { backend.gameChangeListenerCount > 0 }
         backend.fillGame(id: id)
         await store.refreshMap()
-        #expect(!store.mapGames().contains { $0.id == id })
+        #expect(store.mapGames().first { $0.id == id }?.isFull == true)
 
         backend.simulateDropOut(id: id)
         backend.announceGameChange([id])
-        try await eventually { store.mapGames().contains { $0.id == id } }
+        try await eventually { store.mapGames().first { $0.id == id }?.isFull == false }
     }
 
     @Test func someoneLeavingUpdatesTheFacesWithTheOpenSpot() async throws {
@@ -214,7 +215,7 @@ struct GameStoreTests {
         await store.loadGame(id)
         await store.refreshMap()
         #expect(store.game(id)?.isFull == true)
-        #expect(!store.mapGames().contains { $0.id == id })
+        #expect(store.mapGames().contains { $0.id == id })
 
         store.toggleSaved(id)
         store.notice = nil
@@ -230,6 +231,41 @@ struct GameStoreTests {
         backend.cancelAsHost(id: id)
         backend.announceGameChange([id])
         try await eventually { store.game(id)?.isCancelled == true }
+    }
+
+    // MARK: Join lockout
+
+    @Test func aFourthQuickLeaveWarnsThenLocksJoining() async throws {
+        let id = MockFixtures.GameID.open
+        for _ in 0..<3 {
+            await store.join(id)
+            await store.leave(id)
+        }
+        #expect(store.joinStrikes == 3)
+        #expect(store.joinLock() == nil)
+
+        await store.join(id)
+        let game = try #require(store.game(id))
+        #expect(store.lockoutIfLeaving(game) == TimeInterval(300), "the leave dialog warns")
+        await store.leave(id)
+        #expect(store.joinLock() == backend.now.addingTimeInterval(5 * 60))
+
+        store.notice = nil
+        await store.join(id)
+        #expect(store.game(id)?.isGoing == false)
+        #expect(store.notice == DomainError.joinLocked.message)
+    }
+
+    @Test func aLeaveLongAfterJoiningDoesNotWarn() async throws {
+        let id = MockFixtures.GameID.open
+        for _ in 0..<3 {
+            await store.join(id)
+            await store.leave(id)
+        }
+        await store.join(id)
+        var game = try #require(store.game(id))
+        game.myJoinedAt = Date.now.addingTimeInterval(-JoinLockout.strikeWindow - 60)
+        #expect(store.lockoutIfLeaving(game) == nil)
     }
 
     /// Polls briefly until `condition` holds; the store's listener and debounce run in the background.
@@ -324,6 +360,21 @@ struct GuestStoreTests {
         #expect(backend.gameChangeListenerCount == 0)
     }
 
+    /// A guest's map also has every open campus's online plans, for the Online view, and its
+    /// countries and cities.
+    @Test func guestMapHasOnlinePlansFromEveryCampus() async {
+        let backend = MockBackend(state: .signedOut(expired: false), esports: true)
+        let store = GameStore(
+            games: backend, profiles: backend, safety: backend, chat: backend, catalog: backend,
+            defaults: UserDefaults(suiteName: "GuestStoreTests.\(UUID().uuidString)")!
+        )
+        await store.loadGuest(campus: MockFixtures.tec)
+        let online = store.mapGames().filter(\.place.isVirtual)
+        #expect(Set(online.compactMap(\.hostCity)).count > 1)
+        #expect(online.allSatisfy { $0.host.isHidden })
+        #expect(!store.onlinePlaces.isEmpty)
+    }
+
     @Test func guestActionsChangeNothingAndAreNotSessionProblems() async throws {
         var reported = false
         store.onSessionProblem = { reported = true }
@@ -361,13 +412,13 @@ struct GuestStoreTests {
         #expect(!store.mapGames().isEmpty)
     }
 
-    @Test func guestDetailOfAGameThatFilledIsMissing() async {
+    @Test func guestDetailOfAGameThatFilledStaysAsFull() async {
         await store.loadGuest(campus: MockFixtures.tec)
         let id = MockFixtures.GameID.open
         backend.fillGame(id: id)
         await store.loadGame(id)
-        #expect(store.isMissing(id))
-        #expect(store.game(id) == nil)
+        #expect(!store.isMissing(id))
+        #expect(store.game(id)?.isFull == true)
     }
 
     @Test func signingInLeavesNoNamelessGames() async throws {
@@ -547,6 +598,7 @@ struct InviteAndBadgeStoreTests {
             defaults: UserDefaults(suiteName: "InviteAndBadgeStoreTests.\(UUID().uuidString)")!
         )
         await store.load()
+        await store.loadInvites()
     }
 
     @Test func loadFillsThreeCodesAndMarksTheUsedOne() {

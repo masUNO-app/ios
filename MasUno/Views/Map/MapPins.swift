@@ -2,8 +2,10 @@ import SwiftUI
 
 /// Figma "Sports event pin": a teardrop in the sport's color with its emoji, the people going
 /// underneath, and a tag above ("Spot open" for two hours after an auto-repost, SPEC §7.6.11;
-/// otherwise "Soon" within the hour). Selected, it grows over a halo and drops the tag and
-/// people, which the popup shows instead; other pins dim while a popup is open.
+/// otherwise "Soon" within the hour). A full plan's pin is grey and tagged "Full": it stays on the
+/// map so a busy campus doesn't look empty, but can't be joined. Selected, it grows over a halo
+/// and drops the tag and people, which the popup shows instead; other pins dim while a popup is
+/// open.
 struct EventPin: View {
     var event: Game
     /// Up to three people going, host first.
@@ -11,6 +13,7 @@ struct EventPin: View {
     var now: Date
     var isSelected: Bool
     var isDimmed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let tagHeight: CGFloat = 26
     private static let markerSize = CGSize(width: 48, height: 60)
@@ -25,25 +28,26 @@ struct EventPin: View {
     var body: some View {
         VStack(spacing: Self.spacing) {
             if let tag {
-                Text(tag)
+                Text(verbatim: tag)
                     .font(.rounded(size: 13))
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 10)
                     .frame(height: Self.tagHeight)
-                    .glassEffect(.regular, in: .capsule)
+                    .appGlass(in: .capsule)
                     .opacity(isSelected ? 0 : 1)
             }
 
-            PinMarker(color: event.activity.color) {
+            PinMarker(color: color) {
                 Text(event.activity.emoji).font(.system(size: 24))
+                    .opacity(event.isFull ? 0.75 : 1)
             }
             .frame(width: Self.markerSize.width, height: Self.markerSize.height, alignment: .top)
             .padding(.top, 1)
             .background(alignment: .top) {
                 // Halo on the ground under the selected pin.
                 Ellipse()
-                    .fill(event.activity.color.opacity(0.22))
-                    .overlay(Ellipse().strokeBorder(event.activity.color.opacity(0.55), lineWidth: 1.5))
+                    .fill(color.opacity(0.22))
+                    .overlay(Ellipse().strokeBorder(color.opacity(0.55), lineWidth: 1.5))
                     .frame(width: 56, height: 20)
                     .offset(y: Self.tipY - 10)
                     .opacity(isSelected ? 1 : 0)
@@ -55,20 +59,40 @@ struct EventPin: View {
                 .opacity(isSelected ? 0 : 1)
         }
         .opacity(isDimmed ? 0.45 : 1)
-        .animation(.snappy, value: isSelected)
+        // Under Reduce Motion the selected pin still grows (it says which one), just at once (A11Y-18).
+        .animation(reduceMotion ? nil : .snappy, value: isSelected)
         .animation(.snappy, value: isDimmed)
         .contentShape(.rect)
         .accessibilityElement()
         .accessibilityLabel(Text("\(event.activity.name): \(event.title)"))
+        .accessibilityValue(Text(verbatim: Self.accessibilityValue(for: event, now: now)))
+        // Selection shows only as size and a halo.
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(Text(verbatim: isSelected ? "" : String.app("Shows the plan card")))
     }
 
-    private var tag: LocalizedStringKey? {
+    private var tag: String? {
         Self.tag(for: event, now: now)
     }
 
-    private static func tag(for event: Game, now: Date) -> LocalizedStringKey? {
-        if event.isBumped(now: now) { return "Spot open" }
-        return event.isSoon(now: now) ? "Soon" : nil
+    /// The sport's color; grey when full.
+    private var color: Color {
+        event.isFull ? Theme.fullPin : event.activity.color
+    }
+
+    /// A String rather than a key, so VoiceOver's value says the same as the tag.
+    private static func tag(for event: Game, now: Date) -> String? {
+        if event.isFull { return String.app("Full") }
+        if event.isBumped(now: now) { return String.app("Spot open") }
+        return event.isSoon(now: now) ? String.app("Soon") : nil
+    }
+
+    /// What the pin and its popup show besides the title: "Soon, Room for 4 more, Today, 7:35 PM,
+    /// starts in 35 min". Commas instead of "·", as on the card summary.
+    static func accessibilityValue(for event: Game, now: Date) -> String {
+        [tag(for: event, now: now), event.discoverLine(now: now), EventFormat.cardTime(event, now: now)]
+            .compactMap { $0?.replacingOccurrences(of: " · ", with: ", ") }
+            .joined(separator: ", ")
     }
 
     /// Where the pin's point is within the annotation, so MapKit puts it on the coordinate
@@ -81,7 +105,8 @@ struct EventPin: View {
 }
 
 /// Games whose pins would cover each other on screen share this one: a dark green pin with how
-/// many, over a dot for each sport. Tapping it lists them.
+/// many, over a dot for each sport (hollow when all of that sport's plans are full). Tapping it
+/// lists them (`EventMapView.groupPin`).
 struct GroupPin: View {
     var games: [Game]
     var isDimmed: Bool
@@ -96,6 +121,7 @@ struct GroupPin: View {
 
     var body: some View {
         let sports = Array(Set(games.map(\.activity))).sorted { $0.sortOrder < $1.sortOrder }
+        let openSports = Set(games.filter { !$0.isFull }.map(\.activity))
 
         VStack(spacing: Self.spacing) {
             PinMarker(color: Theme.groupPin) {
@@ -109,8 +135,8 @@ struct GroupPin: View {
             HStack(spacing: 3) {
                 ForEach(sports) { sport in
                     Circle()
-                        .fill(sport.color)
-                        .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+                        .fill(openSports.contains(sport) ? sport.color : Theme.card)
+                        .overlay(Circle().strokeBorder(openSports.contains(sport) ? .white : sport.color, lineWidth: 1.5))
                         .frame(width: Self.dotsHeight, height: Self.dotsHeight)
                 }
             }
@@ -120,8 +146,11 @@ struct GroupPin: View {
         .animation(.snappy, value: isDimmed)
         .contentShape(.rect)
         .accessibilityElement()
-        .accessibilityLabel(Text("\(games.count) games here"))
+        .accessibilityLabel(Text("\(games.count) plans here"))
+        // The sport dots are color only.
+        .accessibilityValue(Text(verbatim: sports.map(\.name).formatted(.list(type: .and).locale(LanguageSettings.shared.locale))))
         .accessibilityAddTraits(.isButton)
+        .accessibilityHint(Text(verbatim: String.app("Lists them")))
     }
 }
 

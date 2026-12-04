@@ -13,9 +13,15 @@ nonisolated struct UniversityRow: Decodable, Sendable {
     let signupEnabled: Bool
     let centerLat: Double
     let centerLng: Double
+    /// Missing on a server from before regions.
+    let region: String?
+    /// The campus's country and city on the Online view. Missing on a server before guests could
+    /// browse online plans.
+    let country: String?
+    let city: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name
+        case id, name, region, country, city
         case shortName = "short_name"
         case emailDomain = "email_domain"
         case ssoProvider = "sso_provider"
@@ -24,14 +30,19 @@ nonisolated struct UniversityRow: Decodable, Sendable {
         case centerLng = "center_lng"
     }
 
-    /// `nil` for a provider this build doesn't know: nobody could sign in there with it.
+    /// `nil` for a provider this build doesn't know: nobody could sign in there with it. A school
+    /// with no provider signs in with email codes, like Illinois Tech.
     var university: University? {
-        guard let provider = ssoProvider.flatMap(SSOProvider.init(rawValue:)) else { return nil }
-        return University(
+        let provider = ssoProvider.flatMap(SSOProvider.init(rawValue:))
+        if ssoProvider != nil, provider == nil { return nil }
+        var university = University(
             id: id, name: name, shortName: shortName, emailDomain: emailDomain,
             centerLatitude: centerLat, centerLongitude: centerLng,
-            ssoProvider: provider, signupEnabled: signupEnabled
+            ssoProvider: provider, signupEnabled: signupEnabled, regionName: region
         )
+        university.country = country
+        university.city = city
+        return university
     }
 }
 
@@ -68,7 +79,8 @@ extension AppConfig {
     }
 }
 
-/// A row in `activities`.
+/// A row in `activities`, inside `activity_catalog`. The look columns are missing on a server from
+/// before the catalog.
 nonisolated struct ActivityRow: Decodable, Sendable {
     let slug: String
     let kind: String
@@ -79,21 +91,121 @@ nonisolated struct ActivityRow: Decodable, Sendable {
     let postable: Bool
     let interestSelectable: Bool
     let active: Bool
+    let color: String?
+    let colorDark: String?
+    let art: String?
 
     enum CodingKeys: String, CodingKey {
-        case slug, kind, emoji, postable, active
+        case slug, kind, emoji, postable, active, color, art
         case labelEN = "label_en"
         case labelES = "label_es"
         case sortOrder = "sort_order"
         case interestSelectable = "interest_selectable"
+        case colorDark = "color_dark"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        slug = try c.decode(String.self, forKey: .slug)
+        kind = try c.decode(String.self, forKey: .kind)
+        labelEN = try c.decode(String.self, forKey: .labelEN)
+        labelES = try c.decode(String.self, forKey: .labelES)
+        emoji = try c.decode(String.self, forKey: .emoji)
+        sortOrder = try c.decode(Int.self, forKey: .sortOrder)
+        postable = try c.decode(Bool.self, forKey: .postable)
+        interestSelectable = try c.decode(Bool.self, forKey: .interestSelectable)
+        active = try c.decode(Bool.self, forKey: .active)
+        color = try c.decodeIfPresent(String.self, forKey: .color)
+        colorDark = try c.decodeIfPresent(String.self, forKey: .colorDark)
+        art = try c.decodeIfPresent(String.self, forKey: .art)
     }
 
     var activity: Activity {
         Activity(
             slug: slug, kind: kind, labelEN: labelEN, labelES: labelES, emoji: emoji, sortOrder: sortOrder,
-            postable: postable, interestSelectable: interestSelectable, active: active
+            postable: postable, interestSelectable: interestSelectable, active: active,
+            colorHex: color, colorDarkHex: colorDark, art: art
         )
     }
+}
+
+/// A row in `activity_kinds`, inside `activity_catalog`.
+nonisolated struct ActivityKindRow: Decodable, Sendable {
+    let slug: String
+    let labelEN: String
+    let labelES: String
+    let itemLabelEN: String
+    let itemLabelES: String
+    let titlePlaceholderEN: String
+    let titlePlaceholderES: String
+    let gearEN: String?
+    let gearES: String?
+    let defaultArt: String
+    let supportsRotation: Bool
+    let sortOrder: Int
+    let active: Bool
+    /// Missing on a server from before virtual plans.
+    let supportsVirtual: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case slug, active
+        case labelEN = "label_en"
+        case labelES = "label_es"
+        case itemLabelEN = "item_label_en"
+        case itemLabelES = "item_label_es"
+        case titlePlaceholderEN = "title_placeholder_en"
+        case titlePlaceholderES = "title_placeholder_es"
+        case gearEN = "gear_en"
+        case gearES = "gear_es"
+        case defaultArt = "default_art"
+        case supportsRotation = "supports_rotation"
+        case sortOrder = "sort_order"
+        case supportsVirtual = "supports_virtual"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        slug = try c.decode(String.self, forKey: .slug)
+        labelEN = try c.decode(String.self, forKey: .labelEN)
+        labelES = try c.decode(String.self, forKey: .labelES)
+        itemLabelEN = try c.decode(String.self, forKey: .itemLabelEN)
+        itemLabelES = try c.decode(String.self, forKey: .itemLabelES)
+        titlePlaceholderEN = try c.decode(String.self, forKey: .titlePlaceholderEN)
+        titlePlaceholderES = try c.decode(String.self, forKey: .titlePlaceholderES)
+        gearEN = try c.decodeIfPresent(String.self, forKey: .gearEN)
+        gearES = try c.decodeIfPresent(String.self, forKey: .gearES)
+        defaultArt = try c.decode(String.self, forKey: .defaultArt)
+        supportsRotation = try c.decode(Bool.self, forKey: .supportsRotation)
+        sortOrder = try c.decode(Int.self, forKey: .sortOrder)
+        active = try c.decode(Bool.self, forKey: .active)
+        supportsVirtual = try c.decodeIfPresent(Bool.self, forKey: .supportsVirtual) ?? false
+    }
+
+    var kind: ActivityKind {
+        ActivityKind(
+            slug: slug, labelEN: labelEN, labelES: labelES, itemLabelEN: itemLabelEN, itemLabelES: itemLabelES,
+            titlePlaceholderEN: titlePlaceholderEN, titlePlaceholderES: titlePlaceholderES, gearEN: gearEN,
+            gearES: gearES, defaultArt: defaultArt, supportsRotation: supportsRotation, sortOrder: sortOrder,
+            active: active, supportsVirtual: supportsVirtual
+        )
+    }
+}
+
+/// What `activity_catalog(p_app_version)` returns: the kinds and activities this build can show.
+nonisolated struct CatalogResponse: Decodable, Sendable {
+    let kinds: [ActivityKindRow]
+    let activities: [ActivityRow]
+
+    func catalog(fetchedAt: Date) -> Catalog {
+        Catalog(kinds: kinds.map(\.kind), activities: activities.map(\.activity), fetchedAt: fetchedAt)
+    }
+}
+
+/// `p_app_version` for `activity_catalog`: this build's version, so the server leaves out what it
+/// can't show.
+nonisolated struct CatalogParams: Encodable, Sendable {
+    let appVersion: String
+    enum CodingKeys: String, CodingKey { case appVersion = "p_app_version" }
 }
 
 /// The part of `my_profile` that decides the next step after sign-in. Timestamps stay strings:
@@ -173,14 +285,30 @@ nonisolated struct SignInFailure: Hashable, Sendable {
 /// Postgres `timestamptz` as PostgREST sends it: ISO 8601 with up to microseconds and an offset.
 /// Rows parse it themselves, so they decode the same with any `JSONDecoder`.
 nonisolated enum ServerTime {
+    private static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    private static let whole = Date.ISO8601FormatStyle()
+
+    /// PostgREST drops the fraction when it's zero, so try the style the text looks like first.
+    /// The other one stays as a fallback, so odd input parses as before.
     static func date(from text: String) -> Date? {
-        (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text))
-            ?? (try? Date.ISO8601FormatStyle().parse(text))
+        // The fraction always follows the seconds as "."; nothing else in this format has one.
+        let hasFraction = text.contains(".")
+        let first = hasFraction ? fractional : whole
+        let second = hasFraction ? whole : fractional
+        return (try? first.parse(text)) ?? (try? second.parse(text))
     }
 
-    /// What RPC parameters and filters send: UTC with milliseconds.
+    /// What RPC parameters and filters send: UTC with milliseconds, truncated (a lower bound stays one).
+    /// The formatter truncates the raw `Double`, and a parsed ".652" is stored as .65199999…, so a time
+    /// read from the server and sent back came out a millisecond early: every plan edit then moved the
+    /// start, and the server told everyone going it had changed. Snapping to the microsecond (Postgres'
+    /// precision) first removes that noise; the arithmetic is on whole numbers, exact in a `Double`.
     static func string(from date: Date) -> String {
-        date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let micros = (date.timeIntervalSince1970 * 1_000_000).rounded()
+        let millis = (micros / 1000).rounded(.down)
+        let seconds = (millis / 1000).rounded(.down)
+        let base = Date(timeIntervalSince1970: seconds).formatted(Self.whole)
+        return String(base.dropLast()) + String(format: ".%03dZ", Int(millis - seconds * 1000))
     }
 }
 
@@ -233,9 +361,21 @@ nonisolated struct GameCardRow: Decodable, Sendable {
     let isBookmarked: Bool
     let spotAlert: Bool
     let chatMuted: Bool
+    /// Missing on a server from before round nights, and null for a plain game.
+    let rotation: Rotation?
+    /// Missing on a server from before virtual plans.
+    let isVirtual: Bool
+    /// The host campus's short name. Missing on a server from before regions.
+    let hostSchool: String?
+    /// The host campus's country and city. Missing on a server from before the Online view.
+    let hostCountry: String?
+    let hostCity: String?
 
     enum CodingKeys: String, CodingKey {
         case id, title, capacity, notes, lat, lng
+        case hostSchool = "host_school"
+        case hostCountry = "host_country"
+        case hostCity = "host_city"
         case hostID = "host_id"
         case hostFirstName = "host_first_name"
         case hostLastInitial = "host_last_initial"
@@ -259,11 +399,20 @@ nonisolated struct GameCardRow: Decodable, Sendable {
         case isBookmarked = "is_bookmarked"
         case spotAlert = "spot_alert"
         case chatMuted = "my_chat_muted"
+        case rotationRounds = "rotation_rounds"
+        case rotationRoundMinutes = "rotation_round_minutes"
+        case rotationBreakMinutes = "rotation_break_minutes"
+        case rotationGroupSize = "rotation_group_size"
+        case isVirtual = "is_virtual"
     }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
+        isVirtual = try c.decodeIfPresent(Bool.self, forKey: .isVirtual) ?? false
+        hostSchool = try c.decodeIfPresent(String.self, forKey: .hostSchool)
+        hostCountry = try c.decodeIfPresent(String.self, forKey: .hostCountry)
+        hostCity = try c.decodeIfPresent(String.self, forKey: .hostCity)
         hostID = try c.decode(UUID.self, forKey: .hostID)
         hostFirstName = try c.decode(String.self, forKey: .hostFirstName)
         hostLastInitial = try c.decodeIfPresent(String.self, forKey: .hostLastInitial) ?? ""
@@ -292,6 +441,14 @@ nonisolated struct GameCardRow: Decodable, Sendable {
         isBookmarked = try c.decodeIfPresent(Bool.self, forKey: .isBookmarked) ?? false
         spotAlert = try c.decodeIfPresent(Bool.self, forKey: .spotAlert) ?? false
         chatMuted = try c.decodeIfPresent(Bool.self, forKey: .chatMuted) ?? false
+        if let rounds = try c.decodeIfPresent(Int.self, forKey: .rotationRounds),
+           let roundMinutes = try c.decodeIfPresent(Int.self, forKey: .rotationRoundMinutes),
+           let breakMinutes = try c.decodeIfPresent(Int.self, forKey: .rotationBreakMinutes),
+           let groupSize = try c.decodeIfPresent(Int.self, forKey: .rotationGroupSize) {
+            rotation = Rotation(rounds: rounds, roundMinutes: roundMinutes, breakMinutes: breakMinutes, groupSize: groupSize)
+        } else {
+            rotation = nil
+        }
     }
 
     func game(activity: (String) -> Activity) -> Game {
@@ -300,18 +457,21 @@ nonisolated struct GameCardRow: Decodable, Sendable {
             host: PersonSummary(id: hostID, firstName: hostFirstName, lastInitial: hostLastInitial, gradYear: hostGradYear),
             activity: activity(activitySlug), title: title, startsAt: startsAt,
             durationMinutes: durationMinutes, endsAt: endsAt, capacity: capacity, goingCount: goingCount,
-            notes: notes, place: Place(name: placeName, address: placeAddress, latitude: lat, longitude: lng),
+            notes: notes,
+            place: Place(name: placeName, address: placeAddress, latitude: lat, longitude: lng, isVirtual: isVirtual),
             meetPoint: meetPoint, materialChangeAt: materialChangeAt, cancelledAt: cancelledAt,
             autoRepost: autoRepost, repostedAt: repostedAt, createdAt: createdAt,
             myRole: myRole.flatMap(GameRole.init(rawValue:)), myJoinedAt: myJoinedAt,
             hasBlockedAttendee: hasBlockedAttendee, isBookmarked: isBookmarked, spotAlert: spotAlert,
-            chatMuted: chatMuted
+            chatMuted: chatMuted, rotation: rotation, hostSchool: hostSchool,
+            hostCountry: hostCountry, hostCity: hostCity
         )
     }
 }
 
-/// A row from `guest_games(p_university)`: a `game_cards` row without names, notes, the meet-up
-/// spot or anything per viewer, since a guest has no account.
+/// A row from `guest_games(p_university)` or `guest_online_games()`: a `game_cards` row without
+/// names, notes, the meet-up spot or anything per viewer, since a guest has no account. Only the
+/// online read says it's online and where its host's campus is.
 nonisolated struct GuestGameRow: Decodable, Sendable {
     let id: UUID
     let activitySlug: String
@@ -327,9 +487,17 @@ nonisolated struct GuestGameRow: Decodable, Sendable {
     let lng: Double
     let repostedAt: Date?
     let createdAt: Date
+    let isVirtual: Bool
+    let hostSchool: String?
+    let hostCountry: String?
+    let hostCity: String?
 
     enum CodingKeys: String, CodingKey {
         case id, title, capacity, lat, lng
+        case isVirtual = "is_virtual"
+        case hostSchool = "host_school"
+        case hostCountry = "host_country"
+        case hostCity = "host_city"
         case activitySlug = "activity_slug"
         case startsAt = "starts_at"
         case durationMinutes = "duration_minutes"
@@ -357,18 +525,27 @@ nonisolated struct GuestGameRow: Decodable, Sendable {
         lng = try c.decode(Double.self, forKey: .lng)
         repostedAt = try c.decodeServerTimeIfPresent(forKey: .repostedAt)
         createdAt = try c.decodeServerTime(forKey: .createdAt)
+        isVirtual = try c.decodeIfPresent(Bool.self, forKey: .isVirtual) ?? false
+        hostSchool = try c.decodeIfPresent(String.self, forKey: .hostSchool)
+        hostCountry = try c.decodeIfPresent(String.self, forKey: .hostCountry)
+        hostCity = try c.decodeIfPresent(String.self, forKey: .hostCity)
     }
 
     /// The host is `PersonSummary.hidden`, which is how screens know to leave people out.
     func game(activity: (String) -> Activity) -> Game {
-        Game(
+        var game = Game(
             id: id, host: .hidden, activity: activity(activitySlug), title: title, startsAt: startsAt,
             durationMinutes: durationMinutes, endsAt: endsAt, capacity: capacity, goingCount: goingCount,
-            notes: nil, place: Place(name: placeName, address: placeAddress, latitude: lat, longitude: lng),
+            notes: nil,
+            place: Place(name: placeName, address: placeAddress, latitude: lat, longitude: lng, isVirtual: isVirtual),
             meetPoint: nil, materialChangeAt: nil, cancelledAt: nil,
             autoRepost: false, repostedAt: repostedAt, createdAt: createdAt,
             myRole: nil, myJoinedAt: nil, hasBlockedAttendee: false
         )
+        game.hostSchool = hostSchool
+        game.hostCountry = hostCountry
+        game.hostCity = hostCity
+        return game
     }
 }
 
@@ -472,9 +649,19 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
     let interests: [String]
     let chatRulesAcceptedAt: Date?
     let isBetaTester: Bool
+    let universityRegion: String?
+    let universityCountry: String?
+    let universityCity: String?
+    let joinLockedUntil: Date?
+    let joinStrikes: Int
 
     enum CodingKeys: String, CodingKey {
         case id, interests
+        case joinLockedUntil = "join_locked_until"
+        case joinStrikes = "join_strikes"
+        case universityRegion = "university_region"
+        case universityCountry = "university_country"
+        case universityCity = "university_city"
         case chatRulesAcceptedAt = "chat_rules_accepted_at"
         case isBetaTester = "is_beta_tester"
         case firstName = "first_name"
@@ -505,6 +692,14 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
         chatRulesAcceptedAt = try c.decodeServerTimeIfPresent(forKey: .chatRulesAcceptedAt)
         // Missing on a server from before the badge.
         isBetaTester = try c.decodeIfPresent(Bool.self, forKey: .isBetaTester) ?? false
+        // Missing on a server from before regions.
+        universityRegion = try c.decodeIfPresent(String.self, forKey: .universityRegion)
+        // Missing on a server from before the Online view.
+        universityCountry = try c.decodeIfPresent(String.self, forKey: .universityCountry)
+        universityCity = try c.decodeIfPresent(String.self, forKey: .universityCity)
+        // Missing on a server from before the join lockout.
+        joinLockedUntil = try c.decodeServerTimeIfPresent(forKey: .joinLockedUntil)
+        joinStrikes = try c.decodeIfPresent(Int.self, forKey: .joinStrikes) ?? 0
     }
 
     /// `my_profile` doesn't carry the campus's sign-in provider; the map and Me card don't need it.
@@ -513,9 +708,11 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
             id: id, firstName: firstName, lastName: lastName, gradYear: gradYear,
             university: University(
                 id: universityID, name: universityName, shortName: universityShortName,
-                emailDomain: universityEmailDomain, centerLatitude: centerLat, centerLongitude: centerLng
+                emailDomain: universityEmailDomain, centerLatitude: centerLat, centerLongitude: centerLng,
+                regionName: universityRegion, country: universityCountry, city: universityCity
             ),
-            interests: interests.map(activity), chatRulesAcceptedAt: chatRulesAcceptedAt, isBetaTester: isBetaTester
+            interests: interests.map(activity), chatRulesAcceptedAt: chatRulesAcceptedAt, isBetaTester: isBetaTester,
+            joinLockedUntil: joinLockedUntil, joinStrikes: joinStrikes
         )
     }
 }
@@ -621,6 +818,11 @@ nonisolated struct GameDraftParams: Encodable, Sendable {
         case lng = "p_lng"
         case meetPoint = "p_meet_point"
         case autoRepost = "p_auto_repost"
+        case rotationRounds = "p_rotation_rounds"
+        case rotationRoundMinutes = "p_rotation_round_minutes"
+        case rotationBreakMinutes = "p_rotation_break_minutes"
+        case rotationGroupSize = "p_rotation_group_size"
+        case isVirtual = "p_is_virtual"
     }
 
     init(id: UUID? = nil, _ draft: GameDraft) {
@@ -643,6 +845,18 @@ nonisolated struct GameDraftParams: Encodable, Sendable {
         try c.encode(draft.place.longitude, forKey: .lng)
         try c.encode(optionalText(draft.meetPoint), forKey: .meetPoint)
         try c.encode(draft.autoRepost, forKey: .autoRepost)
+        // Only a round night sends these, so a plain plan still matches a server from before them.
+        if let rotation = draft.rotation {
+            try c.encode(rotation.rounds, forKey: .rotationRounds)
+            try c.encode(rotation.roundMinutes, forKey: .rotationRoundMinutes)
+            try c.encode(rotation.breakMinutes, forKey: .rotationBreakMinutes)
+            try c.encode(rotation.groupSize, forKey: .rotationGroupSize)
+        }
+        // A new plan sends it only when it's virtual, as above. An edit always does: left out, the
+        // server keeps what the plan was, so moving one back to a place has to say false.
+        if draft.place.isVirtual || id != nil {
+            try c.encode(draft.place.isVirtual, forKey: .isVirtual)
+        }
     }
 }
 
@@ -694,6 +908,29 @@ nonisolated struct UserIDParams: Encodable, Sendable {
     enum CodingKeys: String, CodingKey { case userID = "p_user_id" }
 }
 
+/// The parameters of `send_feedback`.
+nonisolated struct FeedbackParams: Encodable, Sendable {
+    let kind: FeedbackKind
+    let message: String
+    let appVersion: String?
+    let device: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind = "p_kind"
+        case message = "p_message"
+        case appVersion = "p_app_version"
+        case device = "p_device"
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(kind.rawValue, forKey: .kind)
+        try c.encode(message, forKey: .message)
+        try c.encode(appVersion, forKey: .appVersion)
+        try c.encode(device, forKey: .device)
+    }
+}
+
 /// The parameters of `report`: exactly one of the two IDs, the other sent as null. A message goes to
 /// `report_message` instead, with `p_message_id`.
 nonisolated struct ReportParams: Encodable, Sendable {
@@ -739,9 +976,11 @@ nonisolated struct GameMessageRow: Decodable, Sendable {
     let body: String
     let clientID: UUID
     let createdAt: Date
+    let createdAtText: String
+    let mentions: [UUID]
 
     enum CodingKeys: String, CodingKey {
-        case id, body
+        case id, body, mentions
         case eventID = "event_id"
         case senderID = "sender_id"
         case senderFirstName = "sender_first_name"
@@ -761,14 +1000,17 @@ nonisolated struct GameMessageRow: Decodable, Sendable {
         senderGradYear = try c.decode(Int.self, forKey: .senderGradYear)
         body = try c.decode(String.self, forKey: .body)
         clientID = try c.decode(UUID.self, forKey: .clientID)
+        createdAtText = try c.decode(String.self, forKey: .createdAt)
         createdAt = try c.decodeServerTime(forKey: .createdAt)
+        // Absent before the mentions migration.
+        mentions = try c.decodeIfPresent([UUID].self, forKey: .mentions) ?? []
     }
 
     var message: ChatMessage {
         ChatMessage(
             id: id, gameID: eventID,
             sender: PersonSummary(id: senderID, firstName: senderFirstName, lastInitial: senderLastInitial, gradYear: senderGradYear),
-            body: body, clientID: clientID, createdAt: createdAt
+            body: body, clientID: clientID, createdAt: createdAt, serverCreatedAt: createdAtText, mentions: mentions
         )
     }
 }
@@ -784,16 +1026,27 @@ nonisolated struct ChatUnreadRow: Decodable, Sendable {
     }
 }
 
-/// The parameters of `send_message`.
+/// The parameters of `send_message`. `p_mentions` is left out when there are none, so a message
+/// without mentions still sends to a server from before them.
 nonisolated struct SendMessageParams: Encodable, Sendable {
     let gameID: UUID
     let body: String
     let clientID: UUID
+    var mentions: [UUID] = []
 
     enum CodingKeys: String, CodingKey {
         case gameID = "p_game_id"
         case body = "p_body"
         case clientID = "p_client_id"
+        case mentions = "p_mentions"
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(gameID, forKey: .gameID)
+        try c.encode(body, forKey: .body)
+        try c.encode(clientID, forKey: .clientID)
+        if !mentions.isEmpty { try c.encode(mentions, forKey: .mentions) }
     }
 }
 
@@ -810,6 +1063,328 @@ nonisolated func chatChannelName(gameID: UUID) -> String {
 }
 
 /// Must match the topic in `20261112000000_games_realtime`, which only lets the campus's people listen.
+/// For a server from before regions (20261204000000).
 nonisolated func gamesChannelName(campus: UUID) -> String {
     "campus:\(campus.uuidString.lowercased()):games"
+}
+
+/// Must match `private.my_region_games_topic()` (20261204000000): every campus in the region.
+nonisolated func gamesChannelName(region: String) -> String {
+    "region:\(region):games"
+}
+
+/// Must match `private.my_online_games_topic()` (20261205000000): online plans from every campus.
+nonisolated let onlineGamesChannelName = "online:games"
+
+/// A row in `online_map_places`: a country or city on the Online view's drawing.
+nonisolated struct OnlineMapPlaceRow: Decodable, Sendable {
+    let id: String
+    let kind: String
+    let parentID: String?
+    let name: String
+    let x: Double
+    let y: Double
+    let span: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, name, x, y, span
+        case parentID = "parent_id"
+    }
+
+    /// Nil for a kind this build doesn't know.
+    var place: OnlineMapPlace? {
+        guard let kind = OnlineMapPlace.Kind(rawValue: kind) else { return nil }
+        return OnlineMapPlace(id: id, kind: kind, parentID: parentID, name: name, x: x, y: y, span: span)
+    }
+}
+
+/// `set_join_info(p_game_id, p_info)`. Sends null, not "", to clear.
+nonisolated struct SetJoinInfoParams: Encodable, Sendable {
+    let gameID: UUID
+    let info: String?
+    enum CodingKeys: String, CodingKey {
+        case gameID = "p_game_id"
+        case info = "p_info"
+    }
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(gameID, forKey: .gameID)
+        let trimmed = info?.trimmingCharacters(in: .whitespacesAndNewlines)
+        try c.encode(trimmed?.isEmpty == false ? trimmed : nil, forKey: .info)
+    }
+}
+
+/// `p_game_id` for `game_rotation` and `join_info`.
+nonisolated struct GameRotationParams: Encodable, Sendable {
+    let gameID: UUID
+    enum CodingKeys: String, CodingKey { case gameID = "p_game_id" }
+}
+
+/// What `game_rotation(p_game_id)` returns: every round, and the groups of those that are out.
+nonisolated struct RotationResponse: Decodable, Sendable {
+    let rounds: [RoundRow]
+
+    nonisolated struct RoundRow: Decodable, Sendable {
+        let index: Int
+        let startsAt: Date
+        let endsAt: Date
+        let revealsAt: Date
+        let groups: [[PersonRow]]?
+
+        enum CodingKeys: String, CodingKey {
+            case index, groups
+            case startsAt = "starts_at"
+            case endsAt = "ends_at"
+            case revealsAt = "reveals_at"
+        }
+
+        init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            index = try c.decode(Int.self, forKey: .index)
+            startsAt = try c.decodeServerTime(forKey: .startsAt)
+            endsAt = try c.decodeServerTime(forKey: .endsAt)
+            revealsAt = try c.decodeServerTime(forKey: .revealsAt)
+            groups = try c.decodeIfPresent([[PersonRow]].self, forKey: .groups)
+        }
+    }
+
+    /// Someone in a group: first name, last initial and class year, never more.
+    nonisolated struct PersonRow: Decodable, Sendable {
+        let id: UUID
+        let firstName: String
+        let lastInitial: String?
+        let gradYear: Int
+
+        enum CodingKeys: String, CodingKey {
+            case id
+            case firstName = "first_name"
+            case lastInitial = "last_initial"
+            case gradYear = "grad_year"
+        }
+
+        var person: PersonSummary {
+            PersonSummary(id: id, firstName: firstName, lastInitial: lastInitial ?? "", gradYear: gradYear)
+        }
+    }
+
+    var plan: RotationPlan {
+        RotationPlan(rounds: rounds.map { round in
+            RotationRound(
+                index: round.index, startsAt: round.startsAt, endsAt: round.endsAt, revealsAt: round.revealsAt,
+                groups: round.groups?.map { $0.map(\.person) }
+            )
+        })
+    }
+}
+
+// MARK: Props (1.0)
+
+/// `p_game_id` and `p_round` for `props_to_give`, and `p_props` too for `give_props`.
+nonisolated struct PropsParams: Encodable, Sendable {
+    let gameID: UUID
+    /// Nil for a whole plan; encoded as null so both RPCs resolve.
+    let round: Int?
+    let props: [String: [String]]?
+
+    enum CodingKeys: String, CodingKey {
+        case gameID = "p_game_id"
+        case round = "p_round"
+        case props = "p_props"
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(gameID, forKey: .gameID)
+        try c.encode(round, forKey: .round)
+        if let props { try c.encode(props, forKey: .props) }
+    }
+}
+
+/// What `props_to_give` returns.
+nonisolated struct PropsToGiveResponse: Decodable, Sendable {
+    let open: Bool
+    let opensAt: Date?
+    let closesAt: Date?
+    let people: [PeerRow]
+
+    enum CodingKeys: String, CodingKey {
+        case open, people
+        case opensAt = "opens_at"
+        case closesAt = "closes_at"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        open = try c.decode(Bool.self, forKey: .open)
+        opensAt = try c.decodeServerTimeIfPresent(forKey: .opensAt)
+        closesAt = try c.decodeServerTimeIfPresent(forKey: .closesAt)
+        people = try c.decodeIfPresent([PeerRow].self, forKey: .people) ?? []
+    }
+
+    nonisolated struct PeerRow: Decodable, Sendable {
+        let id: UUID
+        let firstName: String
+        let lastInitial: String?
+        let gradYear: Int
+        let isHost: Bool
+        let playedBefore: Int
+        let sent: [String]
+
+        enum CodingKeys: String, CodingKey {
+            case id, sent
+            case firstName = "first_name"
+            case lastInitial = "last_initial"
+            case gradYear = "grad_year"
+            case isHost = "is_host"
+            case playedBefore = "played_before"
+        }
+    }
+
+    var props: PropsToGive {
+        PropsToGive(isOpen: open, opensAt: opensAt, closesAt: closesAt, people: people.map { row in
+            PropsPeer(
+                person: PersonSummary(id: row.id, firstName: row.firstName, lastInitial: row.lastInitial ?? "", gradYear: row.gradYear),
+                isHost: row.isHost, playedBefore: row.playedBefore,
+                // A prop this build doesn't know is left out rather than failing the sheet.
+                sent: Set(row.sent.compactMap(Prop.init(rawValue:)))
+            )
+        })
+    }
+}
+
+/// `give_props` returns how many props you've now sent for the plan or round.
+nonisolated struct GivePropsResponse: Decodable, Sendable {
+    let sent: Int
+}
+
+/// `p_user_ids` for `prop_counts`.
+nonisolated struct PropCountsParams: Encodable, Sendable {
+    let userIDs: [UUID]
+    enum CodingKeys: String, CodingKey { case userIDs = "p_user_ids" }
+}
+
+/// A row of `prop_counts`.
+nonisolated struct PropCountRow: Decodable, Sendable {
+    let userID: UUID
+    let prop: String
+    let people: Int
+
+    enum CodingKeys: String, CodingKey {
+        case prop, people
+        case userID = "user_id"
+    }
+
+    /// Rows into per-person counts, leaving out props this build doesn't know.
+    static func counts(_ rows: [PropCountRow]) -> [UUID: [Prop: Int]] {
+        rows.reduce(into: [:]) { counts, row in
+            guard let prop = Prop(rawValue: row.prop) else { return }
+            counts[row.userID, default: [:]][prop] = row.people
+        }
+    }
+}
+
+/// `p_game_id` alone, for `my_props_for_game`.
+nonisolated struct PropsGameParams: Encodable, Sendable {
+    let gameID: UUID
+    enum CodingKeys: String, CodingKey { case gameID = "p_game_id" }
+}
+
+/// What `my_props_for_game` returns.
+nonisolated struct MyPropsResponse: Decodable, Sendable {
+    let people: Int
+    let props: [String: Int]
+
+    var tally: PropTally {
+        PropTally(people: people, counts: props.reduce(into: [:]) { counts, pair in
+            if let prop = Prop(rawValue: pair.key) { counts[prop] = pair.value }
+        })
+    }
+}
+
+/// `p_prop` and `p_filter` for `props_leaderboard`.
+nonisolated struct PropsLeaderboardParams: Encodable, Sendable {
+    let prop: String
+    let filter: String?
+
+    enum CodingKeys: String, CodingKey {
+        case prop = "p_prop"
+        case filter = "p_filter"
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(prop, forKey: .prop)
+        try c.encode(filter, forKey: .filter)
+    }
+}
+
+/// What `props_leaderboard` returns.
+nonisolated struct PropsLeaderboardResponse: Decodable, Sendable {
+    let month: String
+    let resetsAt: Date
+    let top: [EntryRow]
+    let me: MeRow
+
+    enum CodingKeys: String, CodingKey {
+        case month, top, me
+        case resetsAt = "resets_at"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        month = try c.decode(String.self, forKey: .month)
+        resetsAt = try c.decodeServerTime(forKey: .resetsAt)
+        top = try c.decode([EntryRow].self, forKey: .top)
+        me = try c.decode(MeRow.self, forKey: .me)
+    }
+
+    nonisolated struct EntryRow: Decodable, Sendable {
+        let rank: Int
+        let id: UUID
+        let firstName: String
+        let lastInitial: String?
+        let gradYear: Int
+        let people: Int
+        let mostly: String?
+
+        enum CodingKeys: String, CodingKey {
+            case rank, id, people, mostly
+            case firstName = "first_name"
+            case lastInitial = "last_initial"
+            case gradYear = "grad_year"
+        }
+    }
+
+    nonisolated struct MeRow: Decodable, Sendable {
+        let optedIn: Bool
+        let rank: Int?
+        let people: Int
+
+        enum CodingKeys: String, CodingKey {
+            case rank, people
+            case optedIn = "opted_in"
+        }
+    }
+
+    var leaderboard: PropsLeaderboard {
+        // "2026-11-01", the first of the month as the campus counts it; noon UTC keeps the day.
+        let month = (try? Date.ISO8601FormatStyle().year().month().day().parse(month)).map { $0.addingTimeInterval(12 * 3600) } ?? resetsAt
+        return PropsLeaderboard(
+            month: month, resetsAt: resetsAt,
+            top: top.map { row in
+                PropsLeaderboard.Entry(
+                    rank: row.rank,
+                    person: PersonSummary(id: row.id, firstName: row.firstName, lastInitial: row.lastInitial ?? "", gradYear: row.gradYear),
+                    people: row.people, mostly: row.mostly
+                )
+            },
+            isOptedIn: me.optedIn, myRank: me.rank, myPeople: me.people
+        )
+    }
+}
+
+/// `p_on` for `set_props_leaderboard`.
+nonisolated struct PropsOptInParams: Encodable, Sendable {
+    let on: Bool
+    enum CodingKeys: String, CodingKey { case on = "p_on" }
 }

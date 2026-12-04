@@ -47,6 +47,14 @@ nonisolated struct Game: Identifiable, Hashable, Sendable {
     var spotAlert: Bool = false
     /// Chat alerts for this game are off.
     var chatMuted: Bool = false
+    /// A round night: rounds with breaks and new groups each round. The duration spans them all.
+    var rotation: Rotation?
+    /// The host's campus ("IIT"), for a region with more than one. Nil from a server before regions.
+    var hostSchool: String?
+    /// The host campus's country and city on the Online view ("us", "chicagoland"). Nil from a server
+    /// before the Online view.
+    var hostCountry: String?
+    var hostCity: String?
 
     var spotsLeft: Int { max(capacity - goingCount, 0) }
     var isFull: Bool { spotsLeft == 0 }
@@ -84,6 +92,7 @@ nonisolated struct GameDraft: Hashable, Sendable {
     static let titleLimit = 40
     static let notesLimit = 280
     static let meetPointLimit = 80
+    static let joinInfoLimit = 200
     static let durations = [30, 60, 90, 120, 180]
     static let capacityRange = 2...22
     static let maxUpcomingHosted = 3
@@ -98,6 +107,11 @@ nonisolated struct GameDraft: Hashable, Sendable {
     var place: Place
     var meetPoint: String?
     var autoRepost = true
+    /// Makes it a round night; `durationMinutes` is then its `totalMinutes`.
+    var rotation: Rotation?
+    /// A new plan's join details (party code, Discord), set right after it's made. Not part of
+    /// `create_game` or `update_game`: an edit sets them on their own (`GameStore.setJoinInfo`).
+    var joinInfo: String?
 }
 
 extension GameDraft {
@@ -106,7 +120,8 @@ extension GameDraft {
         self.init(
             activity: game.activity, title: game.title, startsAt: game.startsAt,
             durationMinutes: game.durationMinutes, capacity: game.capacity, notes: game.notes,
-            place: game.place, meetPoint: game.meetPoint, autoRepost: game.autoRepost
+            place: game.place, meetPoint: game.meetPoint, autoRepost: game.autoRepost,
+            rotation: game.rotation
         )
     }
 }
