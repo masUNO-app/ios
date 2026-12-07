@@ -45,6 +45,9 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261206000000_full_plans_on_map` | Full plans stay on the map (docs/FULL_PLANS_AND_JOIN_LOCKOUT.md): `guest_games` no longer leaves out full games; the app's map read stops filtering `spots_left > 0` |
 | `20261206000100_join_lockout` | Join lockout (docs/FULL_PLANS_AND_JOIN_LOCKOUT.md): `private.join_strikes`; `leave_game` adds a strike for leaving within 2 hours of joining; past 3 a day `join_game` raises `join_locked` for 5 min, 15 min, 1 hr, then 24 hr; `my_profile` gains `join_locked_until` and `join_strikes` |
 | `20261206000200_guest_online` | Guests browse online plans: `guest_online_games()`, every open campus's online plans without names; `guest_games` leaves online plans out (it passed them off as in-person pins); `online_map_places` readable by `anon`; `country`/`city` on `university_lookup` |
+| `20261207000200_push_secret_key` | Push delivery with Supabase's new secret keys: `drain_if_due` sends Vault `service_role_key` on the `apikey` header; send-push has `verify_jwt = false` and checks the key against `SUPABASE_SECRET_KEYS` itself. Vault `service_role_key` must hold the project's `sb_secret_` key (pushes failed with 401 from Nov 18 until this) |
+| `20261208000000_blocked_signup_demand` | Blocked sign-up demand (no app change): the auth hook records each refused sign-up in `private.blocked_signups` as domain + HMAC of the address (key in Vault `blocked_signup_hash_key`, made by the migration), never the address; a first-attempt alert per new school domain and the Monday `blocked-signup-digest` to the account channel; `private.blocked_signup_demand` (Blocked sign-ups below) |
+| `20261208000100_global_campus` | One global map (no app change): every campus but the demo in region `global`; a `.edu`/`.edu.mx` address with no campus yet signs up, and `private.signup_verified` makes its campus (`universities.auto_created`) once the code is entered; `app_config.auto_open_school_domains`; `private.update_campus`; `guest_games` shows the whole region; `complete_profile` makes a missing campus first; UIC, DePaul, Loyola, UChicago and Northwestern added (Campuses below) |
 
 ## Local setup
 
@@ -104,8 +107,10 @@ Migrations don't carry dashboard settings, so do these on each project (B2, B12)
    CLI v3 defaults database commands to the local stack; `--remote` explicitly selects the linked project.
    Also `supabase functions deploy send-push`. Set secrets `APNS_KEY_P8`, `APNS_KEY_ID` and `APNS_TEAM_ID`
    (never commit them). In the SQL editor:
-   `select vault.create_secret('<service-role-key>', 'service_role_key');` (the legacy `service_role` JWT,
-   exactly the function's `SUPABASE_SERVICE_ROLE_KEY`: send-push compares the two and refuses anything else) and
+   `select vault.create_secret('<secret key>', 'service_role_key');` (the project's **secret key**,
+   `sb_secret_…` from Settings → API Keys, not the legacy `service_role` JWT: the drain sends it on the `apikey`
+   header and send-push refuses anything but one of the project's secret keys, `20261207000200_push_secret_key`;
+   to change it, `select vault.update_secret(id, '<secret key>') from vault.secrets where name = 'service_role_key';`) and
    `select vault.create_secret('https://<ref>.supabase.co/functions/v1/send-push', 'send_push_url');`.
    Leave `push_enabled` false until a phone has registered and `docs/QA.md` §12 passes, then
    `update public.app_config set value = 'true' where key = 'push_enabled';`.
@@ -253,6 +258,57 @@ it's going somewhere public. Letters (no accents) and digits, 4 to 32 of them; c
 - Turn one off (people it let in stay in): `select private.revoke_master_invite('POSTERS');`
 - How they're doing: `select m.code, m.note, m.max_uses, m.expires_at, m.revoked_at, count(u.id) as uses from private.master_invites m left join private.master_invite_uses u using (code) group by m.code order by m.created_at;`
 - Who used one: `select email, redeemed_at from private.master_invite_uses where code = 'POSTERS' order by redeemed_at;`
+
+## Campuses
+
+Since `20261208000100_global_campus`, every campus but the demo is in one region, `global`: every student
+sees, joins, chats in and gives props in every plan, and guests browsing any campus see the whole map. Kept
+per campus: the props leaderboard, win-back pushes, in-person interest tips and weekly open plans. No app
+change was needed: the app only uses the region to name its live-update channel.
+
+**Who can sign up.** An address at an open campus, as before, or a school address whose school has no
+campus yet: `.edu` (opens in the US) or `.edu.mx` (opens in Mexico). Refused: personal email, other
+countries' schools, a domain next to an existing campus's (`illinoistech.edu` next to
+`hawk.illinoistech.edu`, `northwestern.edu` next to `u.northwestern.edu`), and closed campuses. Refused
+addresses are counted (Blocked sign-ups below). Sign-up stays invite-only: new schools' students join the
+same waitlist.
+
+**New campuses.** Once a new school's first student enters their emailed code, a campus is made for the
+domain: the domain as its name (`ucla.edu`), a short name from it (`UCLA`, `Stanford`), and Illinois Tech's
+(US) or Tec's (Mexico) place, time zone and Online-view city. The account channel says "New campus …". Name
+and place it from the SQL editor (null keeps a value; the demo campus is refused):
+
+    select private.update_campus('ucla.edu', 'University of California, Los Angeles', 'UCLA', 34.0689, -118.4452, 'America/Los_Angeles');
+
+Campuses still waiting for a name: `select email_domain, name, short_name from public.universities where auto_created;`.
+
+**Turning things off.**
+- Stop new schools opening: `update public.app_config set value = 'false' where key = 'auto_open_school_domains';` (`'true'` to resume). Existing campuses aren't affected.
+- Close one school: `update public.universities set signup_enabled = false where email_domain = '…';`.
+- Keep a school's plans to itself (for example, Illinois Tech only): `update public.universities set region = 'iit' where email_domain = 'hawk.illinoistech.edu';`. Students pick up the new live-update channel the next time they open the app.
+
+**The demo campus** (`demo.masuno.invalid`, App Review) is left out of all of this: it keeps region `demo`,
+stays closed, its plans are seen by nobody else, and `update_campus` refuses it.
+
+## Blocked sign-ups
+
+When the auth hook refuses an address (the app says "masUNO isn't open at your school yet."), it records
+the domain, a keyed hash of the address (HMAC-SHA256, key in Vault `blocked_signup_hash_key`), the sign-in
+method and why (`20261208000000_blocked_signup_demand`). The address itself is never stored, so nobody can
+be contacted from this; the hash only counts people. One row per person per domain: retries bump
+`attempts`. Rows not seen for a year are deleted by the digest.
+
+- **Why:** `unknown_school` (no campus has the domain), `closed_campus` (a campus that isn't open, or the
+  demo), `near_miss` (an open campus's domain with the wrong sign-in method or pattern, or a sub- or parent
+  domain of one, like `illinoistech.edu` for `hawk.illinoistech.edu`): students we may already serve.
+- **Alerts:** the first attempt from a new domain posts to the account channel (`signup_alert_webhook_url`,
+  else the reports one), with no address. Free mail providers (gmail.com, outlook.com, …) never alert and
+  are one "personal email" line in summaries. At most 5 new-domain alerts an hour.
+- **Weekly:** Mondays 15:00 UTC the `blocked-signup-digest` job posts the week's top 10 domains with
+  all-time totals, and nothing on a quiet week. Run it by hand: `select private.post_blocked_signup_digest();`.
+  Pause it: `select cron.unschedule('blocked-signup-digest');`.
+- **Anytime:** `select * from private.blocked_signup_demand;` (people, attempts, people in the last 7 and
+  30 days, first and last seen, per domain).
 
 ## Weekly open plans
 

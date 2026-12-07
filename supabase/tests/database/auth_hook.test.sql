@@ -1,6 +1,7 @@
 -- Before User Created hook (SPEC §8.4, B4, N36, N39): deny by default, check provider and email.
 -- A school address with a password gets in, and once its emailed code is entered it waits for the
--- team's approval. The hook itself records nothing: `private.signup_verified` does, after the code.
+-- team's approval. The hook records no request: `private.signup_verified` does, after the code. A refused
+-- address is only counted, by domain and a hash (blocked_signup_demand.test.sql).
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(24);

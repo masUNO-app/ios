@@ -28,8 +28,8 @@ values ('22000000-0000-4000-8000-000000000011', '22000000-0000-4000-8000-0000000
        ('22000000-0000-4000-8000-000000000014', '22000000-0000-4000-8000-000000000003', 'Fede', 'Far', 2026, '{valorant}', now(), now());
 update public.app_config set value = 'true' where key = 'chat_enabled';
 
--- Existing campuses: Tec and the rest default to monterrey, the demo campus to demo.
-select is((select region from public.universities where email_domain = 'tec.mx'), 'monterrey', 'Tec is in monterrey');
+-- Existing campuses: since 20261208000100 every campus but the demo is in global; the demo in demo.
+select is((select region from public.universities where email_domain = 'tec.mx'), 'global', 'Tec is in global');
 select is((select count(*)::int from public.universities where is_demo and region <> 'demo'), 0, 'the demo campus is alone');
 select is((select region from public.university_lookup where id = '22000000-0000-4000-8000-000000000001'), 'lakeside',
     'the lookup says which region a school is in');
