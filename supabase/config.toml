@@ -54,7 +54,8 @@ url = "https://login.microsoftonline.com/organizations"
 [functions.delete-account]
 verify_jwt = true
 
-# The cron job calls this with the service-role key. The function also compares the key itself,
-# so it stays closed if someone deploys it with --no-verify-jwt.
+# The cron job calls this with a secret key (`sb_secret_…`) on the `apikey` header. Secret keys
+# aren't JWTs, so the gateway can't verify them: the function compares the key itself (auth.ts) and
+# refuses anything else.
 [functions.send-push]
-verify_jwt = true
+verify_jwt = false
