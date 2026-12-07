@@ -106,8 +106,10 @@ Migrations don't carry dashboard settings, so do these on each project (B2, B12)
    CLI v3 defaults database commands to the local stack; `--remote` explicitly selects the linked project.
    Also `supabase functions deploy send-push`. Set secrets `APNS_KEY_P8`, `APNS_KEY_ID` and `APNS_TEAM_ID`
    (never commit them). In the SQL editor:
-   `select vault.create_secret('<service-role-key>', 'service_role_key');` (the legacy `service_role` JWT,
-   exactly the function's `SUPABASE_SERVICE_ROLE_KEY`: send-push compares the two and refuses anything else) and
+   `select vault.create_secret('<secret key>', 'service_role_key');` (the project's **secret key**,
+   `sb_secret_…` from Settings → API Keys, not the legacy `service_role` JWT: the drain sends it on the `apikey`
+   header and send-push refuses anything but one of the project's secret keys, `20261207000200_push_secret_key`;
+   to change it, `select vault.update_secret(id, '<secret key>') from vault.secrets where name = 'service_role_key';`) and
    `select vault.create_secret('https://<ref>.supabase.co/functions/v1/send-push', 'send_push_url');`.
    Leave `push_enabled` false until a phone has registered and `docs/QA.md` §12 passes, then
    `update public.app_config set value = 'true' where key = 'push_enabled';`.

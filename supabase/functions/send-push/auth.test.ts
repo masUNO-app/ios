@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bearerMatches } from "./auth.ts";
+import { acceptedKeys, apiKeyMatches } from "./auth.ts";
 
-const key = "service-role-key-for-tests";
+const key = "sb_secret_key-for-tests";
+const other = "sb_secret_other-key-for-tests";
 
 /** A JWT-shaped token whose payload claims service_role, with no valid signature. */
 function forgedServiceRoleToken(): string {
@@ -10,20 +11,28 @@ function forgedServiceRoleToken(): string {
     return `${encode({ alg: "none" })}.${encode({ role: "service_role" })}.`;
 }
 
-test("the service-role key itself is let in", async () => {
-    assert.equal(await bearerMatches(`Bearer ${key}`, key), true);
-    assert.equal(await bearerMatches(`bearer ${key}`, key), true);
+test("the accepted keys are every secret key plus SUPABASE_SERVICE_ROLE_KEY, once each", () => {
+    assert.deepEqual(acceptedKeys(JSON.stringify({ default: key, cron: other }), key), [key, other]);
+    assert.deepEqual(acceptedKeys(undefined, key), [key]);
+    assert.deepEqual(acceptedKeys("not json", key), [key]);
+    assert.deepEqual(acceptedKeys(JSON.stringify({ default: "", blank: "  ", number: 7 }), undefined), []);
+    assert.deepEqual(acceptedKeys(JSON.stringify(["sb_secret_in-an-array"]), undefined), ["sb_secret_in-an-array"]);
+});
+
+test("a secret key on the apikey header is let in", async () => {
+    assert.equal(await apiKeyMatches(key, [key]), true);
+    assert.equal(await apiKeyMatches(other, [key, other]), true);
+    assert.equal(await apiKeyMatches(` ${key} `, [key]), true);
 });
 
 test("a token that only claims service_role is refused", async () => {
-    assert.equal(await bearerMatches(`Bearer ${forgedServiceRoleToken()}`, key), false);
+    assert.equal(await apiKeyMatches(forgedServiceRoleToken(), [key]), false);
 });
 
 test("a missing, empty or different key is refused", async () => {
-    assert.equal(await bearerMatches(null, key), false);
-    assert.equal(await bearerMatches("Bearer ", key), false);
-    assert.equal(await bearerMatches(key, key), false);
-    assert.equal(await bearerMatches(`Bearer ${key}x`, key), false);
-    assert.equal(await bearerMatches(`Bearer ${key}`, ""), false);
-    assert.equal(await bearerMatches(`Bearer ${key}`, undefined), false);
+    assert.equal(await apiKeyMatches(null, [key]), false);
+    assert.equal(await apiKeyMatches("", [key]), false);
+    assert.equal(await apiKeyMatches(`Bearer ${key}`, [key]), false);
+    assert.equal(await apiKeyMatches(`${key}x`, [key]), false);
+    assert.equal(await apiKeyMatches(key, []), false);
 });

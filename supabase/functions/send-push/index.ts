@@ -1,11 +1,11 @@
-// Drains notification_outbox to APNs. The cron job calls this with the service-role key.
+// Drains notification_outbox to APNs. The cron job calls this with a secret key on the `apikey` header.
 // Secrets, never in the repo: APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID.
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { type ClaimedNotification } from "./payload.ts";
 import { deliverAll, type FencedNotification, type DeliveryResult } from "./delivery.ts";
 import { importApnsKey, signApnsJwt } from "./jwt.ts";
-import { bearerMatches } from "./auth.ts";
+import { acceptedKeys, apiKeyMatches } from "./auth.ts";
 
 const TOPIC = "com.masuno.app";
 
@@ -13,13 +13,13 @@ Deno.serve(async (request) => {
     if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
 
     const url = Deno.env.get("SUPABASE_URL");
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !serviceRoleKey) return new Response("Server misconfigured", { status: 500 });
-    if (!(await bearerMatches(request.headers.get("Authorization"), serviceRoleKey))) {
+    const keys = acceptedKeys(Deno.env.get("SUPABASE_SECRET_KEYS"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+    if (!url || keys.length === 0) return new Response("Server misconfigured", { status: 500 });
+    if (!(await apiKeyMatches(request.headers.get("apikey"), keys))) {
         return new Response("Unauthorized", { status: 401 });
     }
 
-    const admin = createClient(url, serviceRoleKey, {
+    const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || keys[0], {
         global: { fetch: (input, init) => fetch(input, {
             ...init,
             signal: init?.signal
