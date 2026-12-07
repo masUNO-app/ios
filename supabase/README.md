@@ -45,6 +45,7 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261206000000_full_plans_on_map` | Full plans stay on the map (docs/FULL_PLANS_AND_JOIN_LOCKOUT.md): `guest_games` no longer leaves out full games; the app's map read stops filtering `spots_left > 0` |
 | `20261206000100_join_lockout` | Join lockout (docs/FULL_PLANS_AND_JOIN_LOCKOUT.md): `private.join_strikes`; `leave_game` adds a strike for leaving within 2 hours of joining; past 3 a day `join_game` raises `join_locked` for 5 min, 15 min, 1 hr, then 24 hr; `my_profile` gains `join_locked_until` and `join_strikes` |
 | `20261206000200_guest_online` | Guests browse online plans: `guest_online_games()`, every open campus's online plans without names; `guest_games` leaves online plans out (it passed them off as in-person pins); `online_map_places` readable by `anon`; `country`/`city` on `university_lookup` |
+| `20261208000000_blocked_signup_demand` | Blocked sign-up demand (no app change): the auth hook records each refused sign-up in `private.blocked_signups` as domain + HMAC of the address (key in Vault `blocked_signup_hash_key`, made by the migration), never the address; a first-attempt alert per new school domain and the Monday `blocked-signup-digest` to the account channel; `private.blocked_signup_demand` (Blocked sign-ups below) |
 
 ## Local setup
 
@@ -253,6 +254,26 @@ it's going somewhere public. Letters (no accents) and digits, 4 to 32 of them; c
 - Turn one off (people it let in stay in): `select private.revoke_master_invite('POSTERS');`
 - How they're doing: `select m.code, m.note, m.max_uses, m.expires_at, m.revoked_at, count(u.id) as uses from private.master_invites m left join private.master_invite_uses u using (code) group by m.code order by m.created_at;`
 - Who used one: `select email, redeemed_at from private.master_invite_uses where code = 'POSTERS' order by redeemed_at;`
+
+## Blocked sign-ups
+
+When the auth hook refuses an address (the app says "masUNO isn't open at your school yet."), it records
+the domain, a keyed hash of the address (HMAC-SHA256, key in Vault `blocked_signup_hash_key`), the sign-in
+method and why (`20261208000000_blocked_signup_demand`). The address itself is never stored, so nobody can
+be contacted from this; the hash only counts people. One row per person per domain: retries bump
+`attempts`. Rows not seen for a year are deleted by the digest.
+
+- **Why:** `unknown_school` (no campus has the domain), `closed_campus` (a campus that isn't open, or the
+  demo), `near_miss` (an open campus's domain with the wrong sign-in method or pattern, or a sub- or parent
+  domain of one, like `illinoistech.edu` for `hawk.illinoistech.edu`): students we may already serve.
+- **Alerts:** the first attempt from a new domain posts to the account channel (`signup_alert_webhook_url`,
+  else the reports one), with no address. Free mail providers (gmail.com, outlook.com, …) never alert and
+  are one "personal email" line in summaries. At most 5 new-domain alerts an hour.
+- **Weekly:** Mondays 15:00 UTC the `blocked-signup-digest` job posts the week's top 10 domains with
+  all-time totals, and nothing on a quiet week. Run it by hand: `select private.post_blocked_signup_digest();`.
+  Pause it: `select cron.unschedule('blocked-signup-digest');`.
+- **Anytime:** `select * from private.blocked_signup_demand;` (people, attempts, people in the last 7 and
+  30 days, first and last seen, per domain).
 
 ## Weekly open plans
 
