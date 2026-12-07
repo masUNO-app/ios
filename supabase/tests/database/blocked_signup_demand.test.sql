@@ -3,7 +3,7 @@
 -- domain alerts the account channel; the weekly digest; and nobody outside the team can read any of it.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(38);
+select plan(40);
 
 create function pg_temp.hook(p_email text, p_provider text default 'email') returns jsonb language sql as $$
     select public.before_user_created(jsonb_build_object('user', jsonb_build_object(
@@ -24,25 +24,25 @@ select vault.create_secret('https://discord.example/api/webhooks/blocked', 'sign
 select is((select count(*) from vault.secrets where name = 'blocked_signup_hash_key'), 1::bigint,
     'the migration made the hash key in Vault');
 
--- Ana at UIC: refused exactly as before, and counted.
-select is(pg_temp.hook('ana@uic.edu'), '{"error":{"http_code":403,"message":"email_not_allowed"}}'::jsonb,
+-- Ana at UCL: refused exactly as before, and counted.
+select is(pg_temp.hook('ana@ucl.ac.uk'), '{"error":{"http_code":403,"message":"email_not_allowed"}}'::jsonb,
     'the app gets the same refusal as before');
-select is((select count(*) from private.blocked_signups where domain = 'uic.edu'), 1::bigint, 'one person is recorded');
-select is((pg_temp.row_for('uic.edu')).reason, 'unknown_school', 'as a school masUNO doesn''t serve');
-select is((pg_temp.row_for('uic.edu')).provider, 'email', 'with the sign-in method');
-select ok((pg_temp.row_for('uic.edu')).email_hash ~ '^[0-9a-f]{64}$', 'the address is kept only as a hash');
+select is((select count(*) from private.blocked_signups where domain = 'ucl.ac.uk'), 1::bigint, 'one person is recorded');
+select is((pg_temp.row_for('ucl.ac.uk')).reason, 'unknown_school', 'as a school masUNO doesn''t serve');
+select is((pg_temp.row_for('ucl.ac.uk')).provider, 'email', 'with the sign-in method');
+select ok((pg_temp.row_for('ucl.ac.uk')).email_hash ~ '^[0-9a-f]{64}$', 'the address is kept only as a hash');
 select is((select count(*) from private.blocked_signups where email_hash like '%ana%' or domain like '%@%'), 0::bigint,
     'and no column holds it');
 select is(pg_temp.alerts(), 1::bigint, 'the first attempt from a new school alerts the team');
-select ok(pg_temp.last_alert() like 'First sign-up attempt from uic.edu (not a masUNO school).%',
+select ok(pg_temp.last_alert() like 'First sign-up attempt from ucl.ac.uk (not a masUNO school).%',
     'naming the domain, not the person');
 
--- She tries again, and Ben from UIC tries too.
-select pg_temp.hook(' ANA@uic.edu ');
-select is((pg_temp.row_for('uic.edu')).attempts, 2, 'a retry bumps attempts');
-select is((select count(*) from private.blocked_signups where domain = 'uic.edu'), 1::bigint, 'without adding a person');
-select pg_temp.hook('ben@uic.edu');
-select is((select count(*) from private.blocked_signups where domain = 'uic.edu'), 2::bigint, 'Ben is a second person');
+-- She tries again, and Ben from UCL tries too.
+select pg_temp.hook(' ANA@ucl.ac.uk ');
+select is((pg_temp.row_for('ucl.ac.uk')).attempts, 2, 'a retry bumps attempts');
+select is((select count(*) from private.blocked_signups where domain = 'ucl.ac.uk'), 1::bigint, 'without adding a person');
+select pg_temp.hook('ben@ucl.ac.uk');
+select is((select count(*) from private.blocked_signups where domain = 'ucl.ac.uk'), 2::bigint, 'Ben is a second person');
 select is(pg_temp.alerts(), 1::bigint, 'and a known domain alerts no one');
 
 -- Allowed sign-ups record nothing.
@@ -70,35 +70,42 @@ select is((select people from private.blocked_signup_demand where domain = 'pers
     'and shows as "personal email"');
 select is((select count(*) from private.blocked_signup_demand where domain = 'gmail.com'), 0::bigint,
     'never by provider');
-select is((select people from private.blocked_signup_demand where domain = 'uic.edu'), 2::bigint,
+select is((select people from private.blocked_signup_demand where domain = 'ucl.ac.uk'), 2::bigint,
     'the summary counts people per school');
 
 -- No more than 5 new-domain alerts an hour: four so far, one more gets through, the next waits for the digest.
-select pg_temp.hook('a@uiuc.edu');
-select ok(pg_temp.last_alert() like 'First sign-up attempt from uiuc.edu%', 'the fifth new domain this hour alerts');
+select pg_temp.hook('a@ox.ac.uk');
+select ok(pg_temp.last_alert() like 'First sign-up attempt from ox.ac.uk%', 'the fifth new domain this hour alerts');
 select set_config('test.alerts_before', pg_temp.alerts()::text, true);
-select pg_temp.hook('a@nyu.edu');
+select pg_temp.hook('a@unam.mx');
 select is(pg_temp.alerts(), current_setting('test.alerts_before')::bigint, 'the sixth is held back');
-select is((select count(*) from private.blocked_signups where domain = 'nyu.edu'), 1::bigint, 'but still counted');
+select is((select count(*) from private.blocked_signups where domain = 'unam.mx'), 1::bigint, 'but still counted');
 
 -- Logging can't change the answer: without the key, nothing is recorded and the refusal is the same.
 delete from vault.secrets where name = 'blocked_signup_hash_key';
-select is(pg_temp.hook('zoe@uic.edu'), '{"error":{"http_code":403,"message":"email_not_allowed"}}'::jsonb,
+select is(pg_temp.hook('zoe@ucl.ac.uk'), '{"error":{"http_code":403,"message":"email_not_allowed"}}'::jsonb,
     'without the hash key the hook still refuses');
-select is((select count(*) from private.blocked_signups where domain = 'uic.edu'), 2::bigint, 'and records nothing');
+select is((select count(*) from private.blocked_signups where domain = 'ucl.ac.uk'), 2::bigint, 'and records nothing');
 
 -- The weekly digest.
 select set_config('test.alerts_before', pg_temp.alerts()::text, true);
-select ok(private.post_blocked_signup_digest() like 'Blocked sign-ups this week: 8 people from 7 domains.%• uic.edu: 2 people this week (2 all-time) · new%',
+select ok(private.post_blocked_signup_digest() like 'Blocked sign-ups this week: 8 people from 7 domains.%• ucl.ac.uk: 2 people this week (2 all-time) · new%',
     'the digest lists schools by people this week');
 select is(pg_temp.alerts(), current_setting('test.alerts_before')::bigint + 1, 'and posts once');
 update private.blocked_signups set first_seen = now() - interval '400 days', last_seen = now() - interval '400 days'
-where domain = 'nyu.edu';
+where domain = 'unam.mx';
 update private.blocked_signups set first_seen = now() - interval '8 days', last_seen = now() - interval '8 days'
-where domain <> 'nyu.edu';
+where domain <> 'unam.mx';
 select is(private.post_blocked_signup_digest(), null::text, 'a quiet week posts nothing');
-select is((select count(*) from private.blocked_signups where domain = 'nyu.edu'), 0::bigint,
+select is((select count(*) from private.blocked_signups where domain = 'unam.mx'), 0::bigint,
     'and people not seen in a year are forgotten');
+
+-- A school that would open its own campus (20261208000100) is refused and counted while auto-open is off.
+select vault.create_secret('test-hash-key', 'blocked_signup_hash_key');
+update public.app_config set value = 'false' where key = 'auto_open_school_domains';
+select is(pg_temp.hook('max@ucla.edu'), '{"error":{"http_code":403,"message":"email_not_allowed"}}'::jsonb,
+    'with auto-open off, a new school is refused');
+select is((pg_temp.row_for('ucla.edu')).reason, 'unknown_school', 'and counted like any other');
 
 -- Only the team, in the SQL editor, sees any of it.
 set local role authenticated;

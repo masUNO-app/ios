@@ -46,6 +46,7 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261206000100_join_lockout` | Join lockout (docs/FULL_PLANS_AND_JOIN_LOCKOUT.md): `private.join_strikes`; `leave_game` adds a strike for leaving within 2 hours of joining; past 3 a day `join_game` raises `join_locked` for 5 min, 15 min, 1 hr, then 24 hr; `my_profile` gains `join_locked_until` and `join_strikes` |
 | `20261206000200_guest_online` | Guests browse online plans: `guest_online_games()`, every open campus's online plans without names; `guest_games` leaves online plans out (it passed them off as in-person pins); `online_map_places` readable by `anon`; `country`/`city` on `university_lookup` |
 | `20261208000000_blocked_signup_demand` | Blocked sign-up demand (no app change): the auth hook records each refused sign-up in `private.blocked_signups` as domain + HMAC of the address (key in Vault `blocked_signup_hash_key`, made by the migration), never the address; a first-attempt alert per new school domain and the Monday `blocked-signup-digest` to the account channel; `private.blocked_signup_demand` (Blocked sign-ups below) |
+| `20261208000100_global_campus` | One global map (no app change): every campus but the demo in region `global`; a `.edu`/`.edu.mx` address with no campus yet signs up, and `private.signup_verified` makes its campus (`universities.auto_created`) once the code is entered; `app_config.auto_open_school_domains`; `private.update_campus`; `guest_games` shows the whole region; `complete_profile` makes a missing campus first; UIC, DePaul, Loyola, UChicago and Northwestern added (Campuses below) |
 
 ## Local setup
 
@@ -254,6 +255,37 @@ it's going somewhere public. Letters (no accents) and digits, 4 to 32 of them; c
 - Turn one off (people it let in stay in): `select private.revoke_master_invite('POSTERS');`
 - How they're doing: `select m.code, m.note, m.max_uses, m.expires_at, m.revoked_at, count(u.id) as uses from private.master_invites m left join private.master_invite_uses u using (code) group by m.code order by m.created_at;`
 - Who used one: `select email, redeemed_at from private.master_invite_uses where code = 'POSTERS' order by redeemed_at;`
+
+## Campuses
+
+Since `20261208000100_global_campus`, every campus but the demo is in one region, `global`: every student
+sees, joins, chats in and gives props in every plan, and guests browsing any campus see the whole map. Kept
+per campus: the props leaderboard, win-back pushes, in-person interest tips and weekly open plans. No app
+change was needed: the app only uses the region to name its live-update channel.
+
+**Who can sign up.** An address at an open campus, as before, or a school address whose school has no
+campus yet: `.edu` (opens in the US) or `.edu.mx` (opens in Mexico). Refused: personal email, other
+countries' schools, a domain next to an existing campus's (`illinoistech.edu` next to
+`hawk.illinoistech.edu`, `northwestern.edu` next to `u.northwestern.edu`), and closed campuses. Refused
+addresses are counted (Blocked sign-ups below). Sign-up stays invite-only: new schools' students join the
+same waitlist.
+
+**New campuses.** Once a new school's first student enters their emailed code, a campus is made for the
+domain: the domain as its name (`ucla.edu`), a short name from it (`UCLA`, `Stanford`), and Illinois Tech's
+(US) or Tec's (Mexico) place, time zone and Online-view city. The account channel says "New campus …". Name
+and place it from the SQL editor (null keeps a value; the demo campus is refused):
+
+    select private.update_campus('ucla.edu', 'University of California, Los Angeles', 'UCLA', 34.0689, -118.4452, 'America/Los_Angeles');
+
+Campuses still waiting for a name: `select email_domain, name, short_name from public.universities where auto_created;`.
+
+**Turning things off.**
+- Stop new schools opening: `update public.app_config set value = 'false' where key = 'auto_open_school_domains';` (`'true'` to resume). Existing campuses aren't affected.
+- Close one school: `update public.universities set signup_enabled = false where email_domain = '…';`.
+- Keep a school's plans to itself (for example, Illinois Tech only): `update public.universities set region = 'iit' where email_domain = 'hawk.illinoistech.edu';`. Students pick up the new live-update channel the next time they open the app.
+
+**The demo campus** (`demo.masuno.invalid`, App Review) is left out of all of this: it keeps region `demo`,
+stays closed, its plans are seen by nobody else, and `update_campus` refuses it.
 
 ## Blocked sign-ups
 

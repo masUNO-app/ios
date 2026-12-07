@@ -23,7 +23,7 @@ select throws_ok($$ select private.refresh_demo_campus() $$, '42501', null, 'cli
 reset role;
 set local role anon;
 select throws_ok($$ select student_email_pattern from public.universities $$, '42501', null, 'signed out, email patterns stay private');
-select is((select array_agg(short_name order by short_name) from public.university_lookup), array['Illinois Tech', 'Tec'],
+select is((select array_agg(short_name order by short_name) from public.university_lookup), array['DePaul', 'Illinois Tech', 'Loyola', 'Northwestern', 'Tec', 'UChicago', 'UIC'],
     'Find your school lists the open campuses, not the demo campus');
 reset role;
 
