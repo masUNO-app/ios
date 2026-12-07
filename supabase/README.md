@@ -175,7 +175,7 @@ Migrations don't carry dashboard settings, so do these on each project (B2, B12)
    `waitlist_join` and `waitlist_export` refuse every call, nothing is pushed, and Postgres logs a warning on
    each change. To change the secret, update it in Vault (`select vault.update_secret(id, '<new>') from
    vault.secrets where name = 'waitlist_sync_secret';`) and in the Apps Script together.
-10. **Prod only:** add GitHub repository secrets `PROD_SUPABASE_URL` and `PROD_SUPABASE_ANON_KEY` so `.github/workflows/keep-alive.yml` stops the free project from pausing, and run `supabase db dump` weekly into private storage (it contains personal data).
+10. **Prod only:** the scheduled `keep-prod-awake` job in `.github/workflows/backend-sync.yml` keeps the free project from pausing. It needs the `SUPABASE_ACCESS_TOKEN` secret and the `PROD_SUPABASE_PROJECT_REF` variable, and no API key. Also run `supabase db dump` weekly into private storage (it contains personal data).
 
 ## Release day for 1.0 (email codes and the version gate)
 
