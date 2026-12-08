@@ -129,6 +129,10 @@ struct EventMapView: View {
             switch UserDefaults.standard.string(forKey: "screen") {
             case "saved": showsSaved = true
             case "filter": showsFilters = true
+            // Scrolled to Only my campus, with it on.
+            case "filter-campus":
+                viewModel.myCampusOnly = true
+                showsFilters = true
             case "search": viewModel.searchText = "hoops"
             case "all-games": listsAllGames = true
             default: break

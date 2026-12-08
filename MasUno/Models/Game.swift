@@ -55,6 +55,10 @@ nonisolated struct Game: Identifiable, Hashable, Sendable {
     /// before the Online view.
     var hostCountry: String?
     var hostCity: String?
+    /// The host's campus (`games.university_id`). Nil from a server before campus-only plans, and for guests.
+    var hostCampusID: UUID?
+    /// Only students at the host's campus can join (1.1). Everyone still sees it.
+    var campusOnly = false
 
     var spotsLeft: Int { max(capacity - goingCount, 0) }
     var isFull: Bool { spotsLeft == 0 }
@@ -109,6 +113,8 @@ nonisolated struct GameDraft: Hashable, Sendable {
     var autoRepost = true
     /// Makes it a round night; `durationMinutes` is then its `totalMinutes`.
     var rotation: Rotation?
+    /// Only students at the host's campus can join.
+    var campusOnly = false
     /// A new plan's join details (party code, Discord), set right after it's made. Not part of
     /// `create_game` or `update_game`: an edit sets them on their own (`GameStore.setJoinInfo`).
     var joinInfo: String?
@@ -121,7 +127,7 @@ extension GameDraft {
             activity: game.activity, title: game.title, startsAt: game.startsAt,
             durationMinutes: game.durationMinutes, capacity: game.capacity, notes: game.notes,
             place: game.place, meetPoint: game.meetPoint, autoRepost: game.autoRepost,
-            rotation: game.rotation
+            rotation: game.rotation, campusOnly: game.campusOnly
         )
     }
 }

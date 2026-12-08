@@ -18,10 +18,14 @@ struct OnlineLobbyListView: View {
     var body: some View {
         let lobbies = OnlineLobbies(
             places: store.onlinePlaces, games: mapViewModel.onlineGames(in: store),
-            homeCountry: store.campus?.country, homeCity: store.campus?.city
+            homeCountry: store.campus?.country, homeCity: store.campus?.city,
+            closedIDs: store.closedToMeIDs(mapViewModel.onlineGames(in: store))
         )
-        let games = lobbies.games(in: city).sorted { ($0.isFull ? 1 : 0, $0.startsAt) < ($1.isFull ? 1 : 0, $1.startsAt) }
-        let open = games.count { !$0.isFull }
+        // Ones you can join first; full ones and other schools' campus-only ones after.
+        let games = lobbies.games(in: city).sorted {
+            (lobbies.isOpen($0) ? 0 : 1, $0.startsAt) < (lobbies.isOpen($1) ? 0 : 1, $1.startsAt)
+        }
+        let open = games.count(where: lobbies.isOpen)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {

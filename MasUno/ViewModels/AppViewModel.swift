@@ -455,9 +455,9 @@ final class AppViewModel {
 
     /// Jump straight to a screen for design review, e.g. launch with `-screen me`. Options:
     /// map (the map on fixtures, as any value not listed here), me, invites (Me with the Invites sheet open), me-hosting, me-past, me-empty, me-cancelled, me-leave, repost, profile, settings, sign-out, delete-account,
-    /// add, add-filled, form-error, edit, cancel-game, play-again, picker, gallery, detail-*,
+    /// add, add-filled, add-campus-only, form-error, edit, cancel-game, play-again, picker, gallery, detail-* (detail-campus-only: a plan kept to another school),
     /// join, spot-alert, who, who-beta (a game with two beta testers), block, report, report-sent, invite, invite-code (with its QR code shown), leave, blocked, calendar, chat, chat-host, chat-rules,
-    /// chat-new, chat-long, meetup, saved, filter, search, all-games (VoiceOver's List games sheet), location, popup,
+    /// chat-new, chat-long, meetup, saved, filter, filter-campus, search, all-games (VoiceOver's List games sheet), location, popup,
     /// popup-saved, guest, guest-popup, guest-detail, guest-prompt (popup, guest-popup, filter, search, all-games
     /// and location are handled by the map).
     func openDebugScreen(store: GameStore, mock: MockBackend) async {
@@ -478,7 +478,7 @@ final class AppViewModel {
             path = [.me(.hosting)]
         case "profile": path = [.me(.going, editsProfile: true)]
         case "settings": path = [.me(), .settings]
-        case "add", "add-filled", "add-virtual", "add-search", "form-error", "picker", "picker-map": presentGameForm()
+        case "add", "add-filled", "add-virtual", "add-campus-only", "add-search", "form-error", "picker", "picker-map": presentGameForm()
         case "edit": presentGameForm(editing: IDs.hosting)
         case "gallery": path = [.gallery]
         case "chat", "chat-mention": path = [.chat(IDs.going)]
@@ -556,6 +556,8 @@ final class AppViewModel {
         case "detail-rounds": path = [.game(IDs.roundNight)]
         case "detail-rounds-open": path = [.game(IDs.roundNightOpen)]
         case "detail-rounds-ended": path = [.game(IDs.roundNightEnded)]
+        // A campus-only plan at another school: seen, with "Illinois Tech students only" for a button.
+        case "detail-campus-only": path = [.game(IDs.onlineIITLater)]
         // Props (1.0), unless `-esports NO`: a plan that ended an hour ago, and the leaderboard.
         case "detail-props", "props-sheet": path = [.game(IDs.justEnded)]
         case "leaderboard": path = [.leaderboard]

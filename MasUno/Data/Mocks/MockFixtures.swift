@@ -168,7 +168,7 @@ enum MockFixtures {
             _ id: UUID, _ title: String, _ slug: String, minutes: Double, duration: Int = 60,
             capacity: Int, roster: [PersonSummary], place: Place, meetPoint: String? = nil,
             notes: String? = nil, cancelled: Bool = false, repostedMinutesAgo: Double? = nil,
-            rotation: Rotation? = nil, campus: University? = nil
+            rotation: Rotation? = nil, campus: University? = nil, campusOnly: Bool = false
         ) {
             let duration = rotation?.totalMinutes ?? duration
             let start = now.addingTimeInterval(minutes * 60)
@@ -184,7 +184,9 @@ enum MockFixtures {
                 autoRepost: true, repostedAt: repostedMinutesAgo.map { now.addingTimeInterval(-$0 * 60) },
                 createdAt: now.addingTimeInterval(-6 * 3600), myRole: myRole,
                 myJoinedAt: myRole == nil ? nil : joined, hasBlockedAttendee: false, rotation: rotation,
-                hostSchool: campus?.shortName, hostCountry: campus?.country, hostCity: campus?.city
+                hostSchool: campus?.shortName, hostCountry: campus?.country, hostCity: campus?.city,
+                // Nil (no campus given) is your own, as on a server before campus-only plans.
+                hostCampusID: campus?.id, campusOnly: campusOnly
             ))
             attendees[id] = roster.enumerated().map { index, person in
                 var person = person
@@ -264,7 +266,9 @@ enum MockFixtures {
                 roster: [iitRoster[0], iitRoster[1], iitRoster[2], iitRoster[3]], place: .virtual(at: iit.center),
                 notes: "Unrated, chill. Mic preferred.", campus: iit)
             add(GameID.onlineIITLater, "Smash online friendlies", "smash", minutes: pick(28 * 60, shot: at(1, 20)), capacity: 8,
-                roster: [iitRoster[4], iitRoster[1]], place: .virtual(at: iit.center), campus: iit)
+                roster: [iitRoster[4], iitRoster[1]], place: .virtual(at: iit.center), campus: iit,
+                // Campus-only: a Tec student sees it but can't join.
+                campusOnly: true)
         }
 
         // `-mockGames 150`: copies of the upcoming games you're not in, spread around campus, so pins,

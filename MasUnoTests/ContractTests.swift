@@ -1401,6 +1401,22 @@ struct LiveGameContractTests {
         #expect(old.hostCountry == nil && old.hostCity == nil)
     }
 
+    @Test func aCardSaysWhetherOnlyItsCampusCanJoin() throws {
+        let campus = UUID()
+        let row: GameCardRow = try decode(card.replacingOccurrences(
+            of: "\"has_blocked_attendee\":false",
+            with: "\"has_blocked_attendee\":false,\"host_school\":\"IIT\",\"host_campus_id\":\"\(campus.uuidString)\",\"campus_only\":true"
+        ))
+        let game = row.game(activity: catalog.activity(slug:))
+        #expect(game.hostCampusID == campus && game.campusOnly)
+        // Said at the host's own school too, so the host sees it's on.
+        #expect(game.hostLine(viewerCampus: "IIT") == "IIT only · Padel · Hosted by Sofía M.")
+        #expect(game.campusOnlyLabel == "IIT students only")
+        // A server from before campus-only plans sends neither: an ordinary plan.
+        let old = (try decode(card) as GameCardRow).game(activity: catalog.activity(slug:))
+        #expect(old.hostCampusID == nil && !old.campusOnly)
+    }
+
     @Test func onlineMapPlacesDecode() throws {
         let rows: [OnlineMapPlaceRow] = try decode("""
         [{"id":"us","kind":"country","parent_id":null,"name":"United States","x":0.2264,"y":0.2893,"span":0.18},
@@ -1647,6 +1663,12 @@ struct LiveGameContractTests {
         let update = try encoded(GameDraftParams(id: id, draft))
         #expect(update["p_id"] as? String == id.uuidString)
         #expect(update["p_meet_point"] as? String == "South gate")
+        // An edit always says whether it's campus-only, so turning it off sends false.
+        #expect(update["p_campus_only"] as? Bool == false)
+
+        // A new plan sends it only when it's on, so an open one still matches a 1.0 server.
+        draft.campusOnly = true
+        #expect(try encoded(GameDraftParams(draft))["p_campus_only"] as? Bool == true)
     }
 
     @Test func reportParamsSendExactlyOneTarget() throws {

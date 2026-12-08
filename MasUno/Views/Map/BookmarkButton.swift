@@ -40,7 +40,9 @@ struct CountMeInButton: View {
     var action: () -> Void
 
     var body: some View {
-        if let until = store.joinLock() {
+        if store.isClosedToMe(event) {
+            CampusOnlyButton(event: event)
+        } else if let until = store.joinLock() {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 if context.date < until {
                     locked(until: until, now: context.date)
@@ -85,9 +87,18 @@ struct SpotAlertButton: View {
     var event: Game
 
     var body: some View {
+        // No alert for a spot you couldn't take.
+        if store.isClosedToMe(event) {
+            CampusOnlyButton(event: event)
+        } else {
+            alertButton
+        }
+    }
+
+    private var alertButton: some View {
         let isOn = store.hasSpotAlert(event.id)
 
-        Button(isOn ? "Spot alert is on" : "Alert me") {
+        return Button(isOn ? "Spot alert is on" : "Alert me") {
             // A guest is asked to make an account, as for a bookmark.
             if store.isGuest {
                 appViewModel.requireAccount(.save)
@@ -102,6 +113,28 @@ struct SpotAlertButton: View {
             : String.app("Alert me if a spot opens, \(event.title)"))
         .accessibilityInputLabels(isOn ? [Text("Spot alert is on")] : [Text("Alert me")])
         .accessibilityHint(isOn ? "Turns the spot alert off" : "Tells you when a spot opens")
+    }
+}
+
+/// Where "Count me in" or "Alert me" would be on a campus-only plan at another campus: "IIT
+/// students only", greyed out.
+struct CampusOnlyButton: View {
+    var event: Game
+
+    var body: some View {
+        Button {} label: {
+            Label {
+                Text(verbatim: event.campusOnlyLabel)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            } icon: {
+                Image(systemName: "lock.fill")
+            }
+        }
+        .pill(.primary)
+        .disabled(true)
+        .accessibilityLabel(String.app("\(event.campusOnlyLabel), \(event.title)"))
+        .accessibilityHint("Only students at the host's school can join")
     }
 }
 

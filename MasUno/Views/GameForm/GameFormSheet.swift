@@ -65,6 +65,12 @@ struct GameFormSheet: View {
             viewModel.name = "Ranked from home"
             viewModel.isVirtual = true
         }
+        // `-screen add-campus-only`: a plan kept to your campus, opened at the bottom of the form.
+        if UserDefaults.standard.string(forKey: "screen") == "add-campus-only" {
+            viewModel.name = "Keating pickup"
+            viewModel.place = MockFixtures.Places.basketballCourts
+            viewModel.campusOnly = true
+        }
         // `-screen picker`: straight into "Where's it happening?" (`picker-map`: without the search).
         _picksLocation = State(initialValue: ["picker", "picker-map"].contains(UserDefaults.standard.string(forKey: "screen")))
         #endif
@@ -183,6 +189,25 @@ struct GameFormSheet: View {
                 .padding(.vertical, 10)
                 .cardSurface(radius: Theme.Radius.field)
 
+                if let school = store.campus?.shortName {
+                    Toggle(isOn: $viewModel.campusOnly) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Only \(school) students")
+                                .font(.rounded(.body, .bold))
+                                .foregroundStyle(Theme.ink)
+                            Text("Everyone can see it, but only students at \(school) can join.")
+                                .font(.rounded(.caption))
+                                .foregroundStyle(Theme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(Theme.accent)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .cardSurface(radius: Theme.Radius.field)
+                    .accessibilityIdentifier("campus-only-toggle")
+                }
+
                 notes
 
                 if let formError = viewModel.formError {
@@ -196,6 +221,9 @@ struct GameFormSheet: View {
             .padding(.bottom, 16)
         }
         .scrollDismissesKeyboard(.interactively)
+        #if DEBUG
+        .defaultScrollAnchor(UserDefaults.standard.string(forKey: "screen") == "add-campus-only" ? .bottom : .top)
+        #endif
         .background(Theme.background)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {

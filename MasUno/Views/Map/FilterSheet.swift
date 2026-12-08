@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Figma "Filter plans": activities, when, how far and "Starting soon". The filters apply as you change
+/// Figma "Filter plans": activities, when, how far, "Starting soon", "Only open plans" and "Only my
+/// campus". The filters apply as you change
 /// them, so the button can say how many games are left. On the Online view distance doesn't apply, so
 /// How far is left out and the count is of lobbies.
 struct FilterSheet: View {
@@ -85,6 +86,28 @@ struct FilterSheet: View {
                 .padding(.vertical, 10)
                 .cardSurface(radius: Theme.Radius.field)
 
+                // A guest's plans don't say whose campus they're from.
+                if !store.isGuest, let school = store.campus?.shortName {
+                    Toggle(isOn: $viewModel.myCampusOnly) {
+                        HStack(spacing: 12) {
+                            IconTile(systemImage: "building.columns", color: Color(.person2).opacity(0.45))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Only my campus")
+                                    .font(.rounded(.body))
+                                    .foregroundStyle(Theme.ink)
+                                Text("Plans hosted at \(school)")
+                                    .font(.rounded(.footnote))
+                                    .foregroundStyle(Theme.muted)
+                            }
+                        }
+                    }
+                    .tint(Theme.accent)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .cardSurface(radius: Theme.Radius.field)
+                    .accessibilityIdentifier("my-campus-filter")
+                }
+
                 VStack(spacing: 10) {
                     Button(viewModel.isOnline
                            ? (count == 1 ? "Show 1 lobby" : "Show \(count) lobbies")
@@ -101,6 +124,11 @@ struct FilterSheet: View {
             .padding(.bottom, 12)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .sheetChrome(detents: [.height(636), .large])
+        #if DEBUG
+        // `-screen filter-campus`: opens at the bottom, on Only my campus.
+        .defaultScrollAnchor(UserDefaults.standard.string(forKey: "screen") == "filter-campus" ? .bottom : .top)
+        #endif
+        // Taller with Only my campus, so Show and Reset stay in view.
+        .sheetChrome(detents: [.height(store.isGuest ? 636 : 712), .large])
     }
 }

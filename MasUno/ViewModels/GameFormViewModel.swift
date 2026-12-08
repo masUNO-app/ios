@@ -30,6 +30,8 @@ final class GameFormViewModel {
     var players: Int
     /// Bump the game back to the top when a spot opens (SPEC §7.6.11).
     var autoRepost: Bool
+    /// Only students at your campus can join. Everyone still sees it.
+    var campusOnly: Bool
     var notes: String { didSet { if notes.count > GameDraft.notesLimit { notes = String(notes.prefix(GameDraft.notesLimit)) } } }
     /// Esports only: play in rounds with new groups each time. Turning it on makes room for four groups.
     var rotates: Bool {
@@ -71,6 +73,7 @@ final class GameFormViewModel {
         players = source?.capacity ?? 6
         notes = source?.notes ?? ""
         autoRepost = source?.autoRepost ?? true
+        campusOnly = source?.campusOnly ?? false
         rotates = source?.rotation != nil
         rotation = source?.rotation ?? .standard
     }
@@ -314,6 +317,7 @@ final class GameFormViewModel {
             meetPoint: meetPoint.isEmpty ? nil : meetPoint,
             autoRepost: autoRepost,
             rotation: usesRotation ? rotation : nil,
+            campusOnly: campusOnly,
             joinInfo: joinInfo.isEmpty ? nil : joinInfo
         )
         isSaving = true

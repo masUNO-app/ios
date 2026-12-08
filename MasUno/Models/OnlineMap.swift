@@ -59,13 +59,19 @@ nonisolated struct OnlineLobbies {
     /// whose own plans only its accounts see): the viewer's own city and country.
     let homeCountry: String?
     let homeCity: String?
+    /// Campus-only lobbies at another school (`GameStore.isClosedToMe`): listed like full ones, not counted.
+    let closedIDs: Set<UUID>
 
-    init(places: [OnlineMapPlace], games: [Game], homeCountry: String?, homeCity: String?) {
+    init(places: [OnlineMapPlace], games: [Game], homeCountry: String?, homeCity: String?, closedIDs: Set<UUID> = []) {
         self.places = places
         self.games = games.filter(\.place.isVirtual)
         self.homeCountry = homeCountry
         self.homeCity = homeCity
+        self.closedIDs = closedIDs
     }
+
+    /// Room for you: not full, and not kept to another school.
+    func isOpen(_ game: Game) -> Bool { !game.isFull && !closedIDs.contains(game.id) }
 
     var countries: [OnlineMapPlace] { places.filter { $0.kind == .country } }
 
@@ -90,10 +96,10 @@ nonisolated struct OnlineLobbies {
     }
 
     /// Open lobbies in a country or a city: the bubble's "2 open".
-    func count(in place: OnlineMapPlace) -> Int { games(in: place).count { !$0.isFull } }
+    func count(in place: OnlineMapPlace) -> Int { games(in: place).count(where: isOpen) }
 
     /// Open lobbies everywhere.
-    var openCount: Int { games.count { !$0.isFull } }
+    var openCount: Int { games.count(where: isOpen) }
 
     /// The busiest place's count among `places`, for scaling the bubbles' heat. At least 1.
     func busiest(_ places: [OnlineMapPlace]) -> Int {
