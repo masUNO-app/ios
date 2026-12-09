@@ -134,6 +134,49 @@ struct ChatRefreshRegressionTests {
         #expect(pending.id == delivered.id)
     }
 
+    @Test func differentSendersSharingAClientIDHaveDistinctTimelineRows() async throws {
+        let clientID = UUID()
+        let first = ChatMessage(id: UUID(), gameID: MockFixtures.GameID.going,
+                                sender: MockFixtures.maya, body: "First sender", clientID: clientID,
+                                createdAt: backend.now)
+        let second = ChatMessage(id: UUID(), gameID: first.gameID, sender: MockFixtures.sam,
+                                 body: "Second sender", clientID: clientID,
+                                 createdAt: first.createdAt.addingTimeInterval(1))
+        repository.latest = { [first, second] }
+        await chat.reload(in: store)
+
+        let rows = chat.rows(in: store).filter {
+            if case .message(let message, _) = $0 { return message.clientID == clientID }
+            return false
+        }
+        #expect(rows.count == 2)
+        #expect(Set(rows.map(\.id)).count == 2)
+    }
+
+    @Test func anotherSendersClientIDDoesNotAcknowledgeMyPendingMessage() async throws {
+        await chat.reload(in: store)
+        chat.draft = "My unsent message"
+        chat.send(in: store)
+        let id = try #require(chat.pending.first?.id)
+        backend.nextError = .offline
+        await chat.deliver(id, in: store)
+        let pendingRow = try #require(chat.rows(in: store).last)
+        #expect(chat.pending.first?.error == .offline)
+
+        let incoming = ChatMessage(id: UUID(), gameID: MockFixtures.GameID.going,
+                                   sender: MockFixtures.sam, body: "Someone else's message",
+                                   clientID: id, createdAt: backend.now)
+        repository.latest = { [incoming] }
+        await chat.reload(in: store)
+
+        #expect(chat.pending.map(\.id) == [id])
+        let deliveredRow = try #require(chat.rows(in: store).first {
+            if case .message(let message, _) = $0 { return message.id == incoming.id }
+            return false
+        })
+        #expect(pendingRow.id != deliveredRow.id)
+    }
+
     @Test func aNewReadDuringAcknowledgementIsNotLost() async {
         let gate = NotificationTestGate()
         repository.acknowledge = { await gate.wait() }

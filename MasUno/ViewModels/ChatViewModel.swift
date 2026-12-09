@@ -8,6 +8,7 @@ final class ChatViewModel {
     /// A message of yours the server hasn't confirmed. `id` is its client ID.
     struct Pending: Identifiable, Hashable {
         let id: UUID
+        let senderID: UUID
         var body: String
         var sentAt: Date
         /// Set when the send failed; nil while it's on its way.
@@ -25,9 +26,9 @@ final class ChatViewModel {
         var id: String {
             switch self {
             case .day(let date): "day-\(date.timeIntervalSinceReferenceDate)"
-            case .message(let message, _): message.clientID.uuidString
+            case .message(let message, _): "message-\(message.sender.id.uuidString)-\(message.clientID.uuidString)"
             case .activity(let entry): entry.id.uuidString
-            case .pending(let pending): pending.id.uuidString
+            case .pending(let pending): "message-\(pending.senderID.uuidString)-\(pending.id.uuidString)"
             }
         }
 
@@ -485,7 +486,7 @@ final class ChatViewModel {
     /// first, so an obvious refusal never leaves the composer.
     func send(in store: GameStore) {
         prepare(in: store)
-        guard hasAccess(in: store), authorizedContext == context else { return }
+        guard hasAccess(in: store), authorizedContext == context, let senderID = store.profile?.id else { return }
         let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return }
         if TextFilter.hasLink(body) {
@@ -501,7 +502,7 @@ final class ChatViewModel {
         draft = ""
         mentions.removeAll()
         draftError = nil
-        let message = Pending(id: UUID(), body: body, sentAt: .now, mentions: mentioned)
+        let message = Pending(id: UUID(), senderID: senderID, body: body, sentAt: .now, mentions: mentioned)
         pending.append(message)
         Task { await deliver(message.id, in: store) }
     }
@@ -588,7 +589,9 @@ final class ChatViewModel {
         var byID = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         for message in incoming { byID[message.id] = message }
         messages = byID.values.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
-        let arrived = Set(incoming.map(\.clientID))
-        pending.removeAll { arrived.contains($0.id) }
+        // Client IDs are unique per sender. A different sender's message cannot acknowledge ours.
+        pending.removeAll { pending in
+            incoming.contains { $0.sender.id == pending.senderID && $0.clientID == pending.id }
+        }
     }
 }
