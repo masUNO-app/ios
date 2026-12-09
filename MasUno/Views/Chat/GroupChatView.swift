@@ -8,7 +8,6 @@ struct GroupChatView: View {
     @Environment(GameStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     let eventID: UUID
@@ -19,7 +18,7 @@ struct GroupChatView: View {
     @State private var reportTarget: ReportSubject?
     @State private var blockTarget: PersonSummary?
     @State private var position = ScrollPosition(edge: .bottom)
-    /// The first page is on screen, so from here a new row is news worth animating to.
+    /// The timeline is visible, so incoming messages can be announced and its reading anchor tracked.
     @State private var hasShownLatest = false
     @State private var loadedEmpty = false
     @State private var followsLatest = true
@@ -27,16 +26,31 @@ struct GroupChatView: View {
 
     private static let bottomID = "chat-bottom"
 
+    /// Only navigation metadata survives privacy revalidation; never cached message text.
+    private struct ReadingAnchor {
+        let session: UUID
+        let id: String
+        let date: Date
+    }
+    @State private var readingAnchor: ReadingAnchor?
+
     private struct ScrollMetrics: Equatable {
         let nearBottom: Bool
         let viewportHeight: CGFloat
-        let contentHeight: CGFloat
 
         init(_ geometry: ScrollGeometry) {
             nearBottom = geometry.visibleRect.maxY >= geometry.contentSize.height - 80
-            viewportHeight = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
-            contentHeight = geometry.contentSize.height
+            viewportHeight = (geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom).rounded()
         }
+    }
+    @State private var viewportHeight: CGFloat = 0
+
+    private struct ScrollRequest: Hashable {
+        let ready: Bool
+        let lastID: String?
+        let viewportHeight: CGFloat
+        let followsLatest: Bool
+        let userScrolling: Bool
     }
 
     private struct Lifecycle: Hashable {
@@ -107,7 +121,17 @@ struct GroupChatView: View {
         // Cached navigation can outlive membership. Clear the model even when its content
         // has disappeared, and fence old network responses before they can restore messages.
         .onChange(of: store.privacyRevision, initial: true) { _, _ in viewModel.synchronize(in: store) }
-        .onChange(of: event?.isGoing) { _, _ in viewModel.synchronize(in: store) }
+        .onChange(of: event?.isGoing) { _, going in
+            viewModel.synchronize(in: store)
+            if going != true {
+                readingAnchor = nil
+                followsLatest = true
+            }
+        }
+        .onChange(of: store.sessionID) { _, _ in
+            readingAnchor = nil
+            followsLatest = true
+        }
         .task(id: eventID) {
             // A notification can open a chat that is absent from the cached lists.
             // Do not depend on the detail screen underneath becoming visible first.
@@ -169,8 +193,16 @@ struct GroupChatView: View {
             let privacy = store.privacyRevision
             await load(includeMessages: false)
             guard !Task.isCancelled, store.sessionID == session, store.privacyRevision == privacy else { return }
+            guard store.game(eventID)?.isGoing == true else { return }
+            // History must be reauthorized before restoring its anchor. A normal opening still
+            // shows the first page as soon as it arrives, without waiting for its read receipt.
+            if store.isChatEnabled, !followsLatest, let anchor = readingAnchor, anchor.session == session {
+                await viewModel.reload(in: store)
+                await viewModel.restoreHistory(through: anchor.date, in: store)
+            }
+            guard !Task.isCancelled, store.sessionID == session, store.privacyRevision == privacy,
+                  let current = store.game(eventID), current.isGoing else { return }
             loadedFor = LoadKey(session: session, privacyRevision: privacy, messaging: store.isChatEnabled)
-            guard let current = store.game(eventID), current.isGoing else { return }
             if store.isChatEnabled, current.isChatOpen(), let profile = store.profile, profile.chatRulesAcceptedAt == nil {
                 viewModel.asksForRules = true
             }
@@ -179,32 +211,29 @@ struct GroupChatView: View {
                 group.addTask { await viewModel.poll(in: store) }
             }
         }
-        // Follow the conversation: a new last row scrolls into view; loading older pages doesn't.
-        // While the chat is still loading, land on the newest message without a visible scroll.
-        .onChange(of: rows.last?.id) {
-            // Rows arriving behind the loading state aren't news; the timeline opens at the bottom.
-            guard ready else { return }
-            let sentHere: Bool = if case .pending = rows.last { true } else { false }
-            if sentHere { followsLatest = true }
-            if hasShownLatest {
-                // A jump under Reduce Motion (A11Y-18).
-                if followsLatest { withAnimation(reduceMotion ? nil : .default) { position.scrollTo(id: Self.bottomID, anchor: .bottom) } }
-            } else {
-                position.scrollTo(id: Self.bottomID, anchor: .bottom)
-            }
-            if !store.isChatEnabled || viewModel.state == .loaded { hasShownLatest = true }
-        }
-        // A reload (a new privacy revision, every return to the app) rebuilds the timeline from
-        // nothing, so it opens like the first time: at the newest row, without animating to it, and
-        // without announcing rows that were already there.
-        .onChange(of: ready) { _, ready in
-            if ready {
-                hasShownLatest = true
-            } else {
+        // One owner for scroll commands. Keyboard/composer layout changes are coalesced, and
+        // lazy-stack height estimates never cause another correction or restart an animation.
+        .task(id: ScrollRequest(ready: ready, lastID: rows.last?.id,
+                                viewportHeight: viewportHeight, followsLatest: followsLatest,
+                                userScrolling: isUserScrolling)) {
+            guard ready else {
                 hasShownLatest = false
-                followsLatest = true
-                position = ScrollPosition(edge: .bottom)
+                return
             }
+            let restoresPosition = !hasShownLatest
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            guard !Task.isCancelled, !isUserScrolling else { return }
+            if followsLatest {
+                position.scrollTo(edge: .bottom)
+            } else if restoresPosition, let anchor = readingAnchor, anchor.session == store.sessionID {
+                // A deleted/blocked row must not be restored. Use the nearest surviving row.
+                let readable = rows.filter { if case .day = $0 { false } else { true } }
+                if let target = readable.first(where: { $0.id == anchor.id })
+                    ?? readable.first(where: { $0.date >= anchor.date }) ?? readable.last {
+                    position.scrollTo(id: target.id, anchor: .top)
+                }
+            }
+            hasShownLatest = true
         }
         // An empty chat has no newest message to compare with, so remember that it loaded empty.
         .onChange(of: viewModel.state) {
@@ -257,22 +286,28 @@ struct GroupChatView: View {
             .foldColumn()
         }
         .scrollPosition($position)
-        .defaultScrollAnchor(.bottom)
-        .defaultScrollAnchor(followsLatest ? .bottom : nil, for: .sizeChanges)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .alignment)
+        .defaultScrollAnchor(followsLatest ? .bottom : .top, for: .sizeChanges)
+        .scrollDisabled(!ready)
         .onScrollPhaseChange { _, phase in
-            isUserScrolling = phase == .interacting || phase == .decelerating
+            isUserScrolling = phase == .tracking || phase == .interacting || phase == .decelerating
         }
-        .onScrollGeometryChange(for: ScrollMetrics.self) { ScrollMetrics($0) } action: { old, new in
-            // Keyboard/composer resizing is not a gesture away from the conversation.
-            if isUserScrolling {
-                followsLatest = new.nearBottom
-            } else if followsLatest,
-                      old.viewportHeight != new.viewportHeight || old.contentHeight != new.contentHeight {
-                position.scrollTo(id: Self.bottomID, anchor: .bottom)
+        .onScrollGeometryChange(for: ScrollMetrics.self) { ScrollMetrics($0) } action: { _, metrics in
+            viewportHeight = metrics.viewportHeight
+            guard ready, isUserScrolling else { return }
+            followsLatest = metrics.nearBottom
+            if metrics.nearBottom { readingAnchor = nil }
+        }
+        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
+            guard ready, hasShownLatest || isUserScrolling, !followsLatest else { return }
+            let visible = Set(ids)
+            if let row = rows.first(where: {
+                if case .day = $0 { return false }
+                return visible.contains($0.id)
+            }) {
+                readingAnchor = ReadingAnchor(session: store.sessionID, id: row.id, date: row.date)
             }
-        }
-        .onChange(of: composerIsFocused) { _, focused in
-            if focused, followsLatest { position.scrollTo(id: Self.bottomID, anchor: .bottom) }
         }
         .onChange(of: viewModel.pending) { old, new in
             if let error = ChatViewModel.newFailure(from: old, to: new) {
@@ -280,6 +315,11 @@ struct GroupChatView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func followLatest() {
+        followsLatest = true
+        readingAnchor = nil
     }
 
     @ToolbarContentBuilder
@@ -335,6 +375,7 @@ struct GroupChatView: View {
                     .allowsHitTesting(false)
                     .accessibilityElement()
                     .accessibilityIdentifier("chat-test-latest")
+                    .accessibilityLabel(Text(verbatim: "\(viewModel.messages.count) messages"))
                     .accessibilityValue(Text(verbatim: viewModel.messages.last?.body ?? ""))
             }
         }
@@ -395,6 +436,9 @@ struct GroupChatView: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .clipped()
             .ignoresSafeArea()
+            // Clipping the decoration doesn't clip its hit region. Its full-height court art
+            // otherwise intercepts taps on the first timeline row, including Earlier messages.
+            .allowsHitTesting(false)
     }
 
     private func bandArt(_ event: Game) -> some View {
@@ -804,7 +848,9 @@ struct GroupChatView: View {
                         viewModel.draftDidChange()
                     }
                 Button("Send", systemImage: "arrow.up") {
+                    let pendingCount = viewModel.pending.count
                     viewModel.send(in: store)
+                    if viewModel.pending.count > pendingCount { followLatest() }
                     // Refused before it left; the reason shows above the field, out of focus.
                     if let error = viewModel.draftError { Announce.post(error, priority: .high) }
                 }

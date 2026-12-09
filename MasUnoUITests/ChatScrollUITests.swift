@@ -9,6 +9,8 @@ final class ChatScrollUITests: XCTestCase {
                                "-chatScrollUITest", "YES",
                                "-appLanguage", "system", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
+        let cancel = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Cancel"]
+        if cancel.exists { cancel.tap() }
         return app
     }
 
@@ -44,8 +46,7 @@ final class ChatScrollUITests: XCTestCase {
         defer { app.terminate() }
         let latest = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Message 60")).firstMatch
         assertVisible(latest)
-        // One slow swipe can be undone by the chat's own first jump to the latest message when the
-        // simulator is busy, so swipe until the latest is off screen.
+        // Move far enough into history that an incoming message must preserve the reader's place.
         for _ in 0..<3 where latest.isHittable {
             app.scrollViews.firstMatch.swipeDown(velocity: .slow)
         }
@@ -74,6 +75,59 @@ final class ChatScrollUITests: XCTestCase {
         assertVisible(sent)
     }
 
+    @MainActor func testReadingEarlierPagesSurvivesBackgroundRefresh() {
+        let app = launchChat()
+        defer { app.terminate() }
+        let latest = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Message 60")).firstMatch
+        assertVisible(latest)
+        let earlier = app.buttons["Earlier messages"]
+        // iOS 18 reports rows behind a safe-area inset as hittable. The pinned card's last
+        // label has 12 pt of card padding and 8 pt of outer padding below it; clear both
+        // before tapping, so XCTest cannot send the tap to the card covering the button.
+        let timelineTop = app.staticTexts["No meet-up spot yet"].frame.maxY + 20
+        func earlierIsVisible() -> Bool {
+            earlier.isHittable && earlier.frame.minY >= timelineTop
+        }
+        for _ in 0..<8 where !earlierIsVisible() {
+            app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+        }
+        XCTAssertTrue(earlierIsVisible(), "Earlier messages must be below the pinned card before tapping")
+        earlier.tap()
+        let scrollState = app.descendants(matching: .any).matching(identifier: "chat-test-latest").firstMatch
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "64 messages"), object: scrollState)
+        XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 10), .completed, "Earlier page: \(scrollState.label)")
+        // The original fixture is older than the newest 50-message page. Anchor to it rather
+        // than swiping past a short numbered bubble while looking for a particular message.
+        let anchor = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Net's up on the far court")).firstMatch
+        for _ in 0..<5 where !anchor.isHittable {
+            app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+        }
+        assertVisible(anchor)
+        XCTAssertFalse(latest.isHittable)
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        assertVisible(anchor)
+        XCTAssertFalse(latest.isHittable, "Resuming must restore the earlier page instead of jumping to the latest")
+        app.buttons["chat-test-receive"].tap()
+        let newest = app.descendants(matching: .any).matching(identifier: "chat-test-latest").firstMatch
+        let refreshed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "New live message"), object: newest)
+        XCTAssertEqual(XCTWaiter.wait(for: [refreshed], timeout: 20), .completed)
+        assertVisible(anchor)
+    }
+
+    @MainActor func testFollowingLatestSurvivesBackgroundRefresh() {
+        let app = launchChat()
+        defer { app.terminate() }
+        let latest = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Message 60")).firstMatch
+        assertVisible(latest)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        assertVisible(latest)
+        app.buttons["chat-test-receive"].tap()
+        assertVisible(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "New live message")).firstMatch)
+    }
+
     /// 20 s, like the launch waits: on a loaded CI runner one hittable lookup can take 3 s or more, so a
     /// 5 s wait can time out before its first answer even though the message is on screen. The wait still
     /// returns as soon as the element is visible.
@@ -81,6 +135,6 @@ final class ChatScrollUITests: XCTestCase {
                                          file: StaticString = #filePath, line: UInt = #line) {
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: element)
         XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: timeout), .completed,
-                       "Latest messages must remain visible while composing", file: file, line: line)
+                       "The conversation row must remain visible", file: file, line: line)
     }
 }

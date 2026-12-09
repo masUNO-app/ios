@@ -693,6 +693,8 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         game.hostSchool = signInCampus.shortName
         game.hostCountry = signInCampus.country
         game.hostCity = signInCampus.city
+        game.hostCampusID = signInCampus.id
+        game.campusOnly = draft.campusOnly
         games.append(game)
         attendees[game.id] = [Attendee(person: me, role: .host, joinedAt: now)]
         log(.created, game.id, actor: me)
@@ -724,6 +726,7 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         new.meetPoint = draft.meetPoint
         new.autoRepost = draft.autoRepost
         new.rotation = draft.rotation
+        new.campusOnly = draft.campusOnly
         // New rounds or a new start: groups are picked again as each round comes out.
         if new.rotation != old.rotation || new.startsAt != old.startsAt { rotationGroups[id] = nil }
 
@@ -761,6 +764,8 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         }
         let game = decorated(games[index])
         if game.myRole != nil { return game }
+        // Like the server: a campus-only plan at another campus. Nil is your own campus.
+        if game.campusOnly, let campus = game.hostCampusID, campus != signInCampus.id { throw DomainError.notAllowed }
         if let joinLockedUntil, joinLockedUntil > now { throw DomainError.joinLocked }
         if game.isCancelled { throw DomainError.cancelled }
         if game.hasEnded(now: now) { throw DomainError.ended }

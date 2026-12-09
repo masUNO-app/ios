@@ -69,6 +69,8 @@ final class EventMapViewModel {
     var startingSoonOnly = false
     /// Hides full plans, which otherwise stay on the map greyed out.
     var openOnly = false
+    /// Filter plans › Only my campus: plans hosted at your school.
+    var myCampusOnly = false
     var selectedID: UUID?
     /// The game whose popup is on the map. Lags behind `selectedID` while the popup shrinks away.
     private(set) var popupID: UUID?
@@ -122,7 +124,7 @@ final class EventMapViewModel {
     }
 
     /// Online lobbies for the Online view, open and full, after the activity, day, "Starting
-    /// soon" and "Only open plans" filters. Search and distance are the real map's.
+    /// soon", "Only open plans" and "Only my campus" filters. Search and distance are the real map's.
     func onlineGames(in store: GameStore, now: Date = .now) -> [Game] {
         let calendar = Calendar.current
         let tomorrow = whenFilter == .tomorrow ? calendar.date(byAdding: .day, value: 1, to: now) : nil
@@ -247,7 +249,7 @@ final class EventMapViewModel {
     /// How many filters are on, for the badge on the Filter button.
     var activeFilterCount: Int {
         sportFilter.count + (whenFilter == .anyTime ? 0 : 1) + (distanceFilter == .anywhere ? 0 : 1)
-            + (startingSoonOnly ? 1 : 0) + (openOnly ? 1 : 0)
+            + (startingSoonOnly ? 1 : 0) + (openOnly ? 1 : 0) + (myCampusOnly ? 1 : 0)
     }
 
     var filterLabel: String {
@@ -438,6 +440,7 @@ final class EventMapViewModel {
         distanceFilter = .anywhere
         startingSoonOnly = false
         openOnly = false
+        myCampusOnly = false
     }
 
     /// "Look farther away" on an empty map: drop the distance limit and zoom out.
@@ -531,6 +534,9 @@ final class EventMapViewModel {
         guard sportFilter.isEmpty || sportFilter.contains(event.activity) else { return false }
         if startingSoonOnly, !event.isSoon(now: now) { return false }
         if openOnly, event.isFull { return false }
+        // A plan whose campus isn't known (a guest's, or from a server before campus-only plans)
+        // stays, so the filter never empties the map.
+        if myCampusOnly, let mine = campus?.id, let host = event.hostCampusID, host != mine { return false }
         switch whenFilter {
         case .anyTime: break
         case .today: if !calendar.isDate(event.startsAt, inSameDayAs: now) { return false }

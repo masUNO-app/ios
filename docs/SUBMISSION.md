@@ -193,6 +193,20 @@ There is no Sign in with Apple because masUNO doesn't offer any third-party or s
 
 The chat lines assume B1 is done (`chat_enabled` on in prod for the whole review). Message actions are in `GroupChatView.messageActions` (**Report message**, **Block {name}**).
 
+### Adding to the review notes for 1.1 (campus-only plans)
+
+Add this paragraph to the notes above for the 1.1 submission. It's needed because the review accounts are on the demo campus, so they only see the host side of the feature (the switch reads "Only Demo students"). They see the "another school" side only if a real student has a campus-only online lobby up.
+
+```
+New in 1.1: a host can keep a plan to students at their own school. In Make a plan, turn on Only [school] students near the bottom. Everyone still sees the plan, marked "[School] only". Students at other schools see a greyed-out "[School] students only" where Count me in would be, and can't join. Filter plans (the Filter button on the map) has a new Only my campus switch that hides other schools' plans.
+```
+
+The 1.1 checks against the compliance list ([mjmirza/app-store-compliance](https://github.com/mjmirza/app-store-compliance), PRE-SUBMISSION-CHECKLIST):
+- **No new data collection.** `game_cards` gains the host campus's ID and a flag, and campuses are already public. App Privacy answers and `PrivacyInfo.xcprivacy` don't change.
+- **No remote flag (2.5.19).** Campus-only is always on in 1.1, so App Review sees what users get.
+- **No dead ends (2.1).** A locked plan's button is disabled, with a caption saying why. Push alerts for plans you can't join are dropped on the server.
+- **iPhone Duo.** The new buttons are one line that shrinks to fit (`CampusOnlyButton`). The new switches reuse the existing card style. `OnlineMapUITests` checks the locked lobby on the Duo.
+
 ### App Privacy (derived from what the code sends)
 
 Collected: **Yes**. Tracking: **No** (no ads SDK, no IDFA, no `AppTrackingTransparency`; the manifest has `NSPrivacyTracking = false`).

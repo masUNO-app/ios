@@ -36,7 +36,7 @@ An RPC fails with `raise exception '<code>'`, so PostgREST returns the code as `
 | `ended` | `.ended` | The game has ended. |
 | `blocked` | `.blocked` | Someone going is someone you blocked. Never because someone going blocked you: that would tell you where they'll be. A host in a blocked pair either way is `not_found`. |
 | `not_found` | `.notFound` | No such game, or a block hides it from you. |
-| `not_allowed` | `.notAllowed` | You aren't the host, or the host tried to leave. |
+| `not_allowed` | `.notAllowed` | You aren't the host, the host tried to leave, or you tried to join a campus-only plan at another campus. |
 | `limit_reached` | `.limitReached` | Already hosting 3 upcoming games. |
 | `capacity_below_going` | `.capacityBelowGoing` | Players set below the number going. |
 | `invalid_time` | `.invalidTime` | Start isn't in the future and within 7 days. |
@@ -211,6 +211,8 @@ them and game RPCs return them. RLS hides games whose host is in a blocked pair 
 | `spot_alert` | `bool` | `spotAlert` |
 | `host_school` | `text` (1.0; missing on an older server) | `hostSchool`: the host campus's `short_name`. Cards show it before the host line when it isn't the reader's campus ("IIT · Valorant · Hosted by Ricardo T.") |
 | `host_country`, `host_city` | `text?` (1.0, `20261205000000_online_map`; missing on an older server) | `hostCountry`, `hostCity`: the host campus's place on the Online view ("us", "chicagoland"). Null for the hidden demo campus, whose row readers can't see; the app files those lobbies under the reader's own city |
+| `host_campus_id` | `uuid` (1.1, `20261209000000_campus_only_plans`; missing on an older server) | `hostCampusID`: the plan's campus (`games.university_id`). Filter plans › Only my campus compares it with yours |
+| `campus_only` | `bool` (1.1; missing means false) | `campusOnly`: only students at `host_campus_id` can join. Everyone still sees it; cards say "IIT only · …" and another campus gets a greyed "IIT students only" where "Count me in" would be. Its `spot_open` and `saved_soon` pushes to anyone who can't join are dropped (`dropped = 'campus_only'`), so a 1.0 phone that saved it is never sent to a plan it can't join |
 
 **Regions (1.0, `20261204000000_regions`).** A plan is visible to, and can be joined, saved, chatted in, reported
 and given props in by, every student whose campus shares the host campus's `universities.region`
@@ -273,11 +275,11 @@ Game writes return the updated `game_cards` row, so the app never needs a second
 | --- | --- | --- |
 | `complete_profile(p_first_name text, p_last_name text, p_grad_year int, p_interests text[], p_locale text)` | `my_profile` | `invalid_text`, `invalid_input` |
 | `accept_guidelines()` | `void` | — |
-| `create_game(p_activity_slug text, p_title text, p_starts_at timestamptz, p_duration_minutes int, p_capacity int, p_notes text, p_place_name text, p_place_address text, p_lat float8, p_lng float8, p_meet_point text, p_auto_repost bool)` | `game_cards` | `invalid_time`, `invalid_text`, `limit_reached`, `invalid_input` |
-| `update_game(p_id uuid, …same as create_game)` | `game_cards` | `not_found`, `not_allowed`, `cancelled`, `ended`, `capacity_below_going`, `invalid_time`, `invalid_text`, `invalid_input` |
+| `create_game(p_activity_slug text, p_title text, p_starts_at timestamptz, p_duration_minutes int, p_capacity int, p_notes text, p_place_name text, p_place_address text, p_lat float8, p_lng float8, p_meet_point text, p_auto_repost bool, …, p_campus_only bool default null)` | `game_cards` | `invalid_time`, `invalid_text`, `limit_reached`, `invalid_input`. `p_campus_only` (1.1): true keeps joining to your campus; sent only when true, so an open plan matches an older server |
+| `update_game(p_id uuid, …same as create_game)` | `game_cards` | `not_found`, `not_allowed`, `cancelled`, `ended`, `capacity_below_going`, `invalid_time`, `invalid_text`, `invalid_input`. A null `p_campus_only` (a 1.0 build) keeps it as it was; turning it on removes no one already going |
 | `game_rotation(p_game_id uuid)` (1.0) | `jsonb`: `{"rounds": [{"index", "starts_at", "ends_at", "reveals_at", "groups"}]}` | `not_found` |
 | `cancel_game(p_id uuid)` | `game_cards` | `not_found`, `not_allowed`, `ended` |
-| `join_game(p_id uuid)` | `game_cards` | `join_locked`, `full`, `cancelled`, `ended`, `blocked`, `not_found` |
+| `join_game(p_id uuid)` | `game_cards` | `join_locked`, `full`, `cancelled`, `ended`, `blocked`, `not_found`, `not_allowed` (a campus-only plan at another campus; a code 1.0 already explains) |
 | `leave_game(p_id uuid)` | `game_cards` | `not_found`, `not_allowed`, `ended`. Leaving within 2 hours of joining is a strike for the join lockout, unless the plan was cancelled or its time or place changed since. |
 | `report(p_user_id uuid, p_game_id uuid, p_reason text, p_note text)` | `void` | `invalid_input` |
 | `block(p_user_id uuid)`, `unblock(p_user_id uuid)` | `void` | `invalid_input` |

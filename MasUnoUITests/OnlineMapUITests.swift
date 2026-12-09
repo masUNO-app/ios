@@ -46,14 +46,19 @@ final class OnlineMapUITests: XCTestCase {
         let app = launch(screen: "online")
         defer { app.terminate() }
 
-        let usa = app.buttons["United States, 2 open lobbies"]
+        // Two lobbies in Chicagoland, but the Smash one is kept to Illinois Tech, so only one is open
+        // to this Tec student.
+        let usa = app.buttons["United States, 1 open lobby"]
         assertHittable(usa, "another country has a bubble")
         usa.tap()
-        let chicagoland = app.buttons["Chicagoland, 2 open lobbies"]
+        let chicagoland = app.buttons["Chicagoland, 1 open lobby"]
         assertHittable(chicagoland, "a country shows its cities")
         chicagoland.tap()
 
         XCTAssertTrue(app.staticTexts["Chicagoland lobbies"].waitForExistence(timeout: 10), "a city lists its lobbies")
+        let locked = app.buttons["Illinois Tech students only, Smash online friendlies"]
+        XCTAssertTrue(locked.waitForExistence(timeout: 5), "a campus-only lobby at another school is listed")
+        XCTAssertFalse(locked.isEnabled, "but can't be joined")
         let tagged = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Far away, United States, may lag")).firstMatch
         XCTAssertTrue(tagged.waitForExistence(timeout: 5), "a lobby in another country is tagged")

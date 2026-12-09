@@ -12,9 +12,19 @@ extension Game {
 
     /// The host line, after the host's school when it isn't yours: "IIT · Valorant · Hosted by
     /// Ricardo T." for a DePaul student, just the host line at your own school or before regions.
+    /// A campus-only plan always says so, at your school too: "IIT only · Valorant · Hosted by you".
     func hostLine(viewerCampus: String?) -> String {
+        if campusOnly, let hostSchool, !hidesPeople {
+            return String.app("\(hostSchool) only") + " · " + hostLine
+        }
         guard let hostSchool, !hidesPeople, hostSchool != viewerCampus else { return hostLine }
         return hostSchool + " · " + hostLine
+    }
+
+    /// "IIT students only", on the button you'd join with. "Campus only" before the school is known.
+    var campusOnlyLabel: String {
+        guard let hostSchool else { return String.app("Campus only") }
+        return String.app("\(hostSchool) students only")
     }
 
     /// Where it is, in a few words: the place, "Virtual", or "Online · IIT" for an online plan from

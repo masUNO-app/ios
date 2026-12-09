@@ -370,9 +370,14 @@ nonisolated struct GameCardRow: Decodable, Sendable {
     /// The host campus's country and city. Missing on a server from before the Online view.
     let hostCountry: String?
     let hostCity: String?
+    /// The host's campus and whether only it can join. Missing on a server from before campus-only plans.
+    let hostCampusID: UUID?
+    let campusOnly: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, title, capacity, notes, lat, lng
+        case hostCampusID = "host_campus_id"
+        case campusOnly = "campus_only"
         case hostSchool = "host_school"
         case hostCountry = "host_country"
         case hostCity = "host_city"
@@ -413,6 +418,8 @@ nonisolated struct GameCardRow: Decodable, Sendable {
         hostSchool = try c.decodeIfPresent(String.self, forKey: .hostSchool)
         hostCountry = try c.decodeIfPresent(String.self, forKey: .hostCountry)
         hostCity = try c.decodeIfPresent(String.self, forKey: .hostCity)
+        hostCampusID = try c.decodeIfPresent(UUID.self, forKey: .hostCampusID)
+        campusOnly = try c.decodeIfPresent(Bool.self, forKey: .campusOnly) ?? false
         hostID = try c.decode(UUID.self, forKey: .hostID)
         hostFirstName = try c.decode(String.self, forKey: .hostFirstName)
         hostLastInitial = try c.decodeIfPresent(String.self, forKey: .hostLastInitial) ?? ""
@@ -464,7 +471,7 @@ nonisolated struct GameCardRow: Decodable, Sendable {
             myRole: myRole.flatMap(GameRole.init(rawValue:)), myJoinedAt: myJoinedAt,
             hasBlockedAttendee: hasBlockedAttendee, isBookmarked: isBookmarked, spotAlert: spotAlert,
             chatMuted: chatMuted, rotation: rotation, hostSchool: hostSchool,
-            hostCountry: hostCountry, hostCity: hostCity
+            hostCountry: hostCountry, hostCity: hostCity, hostCampusID: hostCampusID, campusOnly: campusOnly
         )
     }
 }
@@ -823,6 +830,7 @@ nonisolated struct GameDraftParams: Encodable, Sendable {
         case rotationBreakMinutes = "p_rotation_break_minutes"
         case rotationGroupSize = "p_rotation_group_size"
         case isVirtual = "p_is_virtual"
+        case campusOnly = "p_campus_only"
     }
 
     init(id: UUID? = nil, _ draft: GameDraft) {
@@ -856,6 +864,11 @@ nonisolated struct GameDraftParams: Encodable, Sendable {
         // server keeps what the plan was, so moving one back to a place has to say false.
         if draft.place.isVirtual || id != nil {
             try c.encode(draft.place.isVirtual, forKey: .isVirtual)
+        }
+        // The same for campus-only: a new plan sends it only when it's on, an edit always, so
+        // turning it off says false.
+        if draft.campusOnly || id != nil {
+            try c.encode(draft.campusOnly, forKey: .campusOnly)
         }
     }
 }

@@ -79,6 +79,22 @@ struct ChatPrivacyTests {
         #expect(chat.messages.contains { $0.sender.id == MockFixtures.sam.id })
     }
 
+    @Test func restoringHistoryNeverRestoresBlockedMessages() async throws {
+        for index in 1...120 {
+            backend.now += 1
+            backend.receiveMessage(from: MockFixtures.maya, in: going, body: "Private history \(index)")
+        }
+        await chat.reload(in: store)
+        await chat.loadOlder(in: store)
+        let anchorDate = try #require(chat.messages.first).createdAt
+        backend.simulateBlock(by: MockFixtures.maya.id)
+        await store.refresh()
+        await chat.reload(in: store)
+        await chat.restoreHistory(through: anchorDate, in: store)
+        #expect(!chat.messages.contains { $0.sender.id == MockFixtures.maya.id })
+        #expect(chat.messages.contains { $0.sender.id == MockFixtures.sam.id })
+    }
+
     @Test func latestReadStartedBeforeBlockCannotRestoreHiddenMessages() async throws {
         let oldPage = try await backend.fetchMessages(gameID: going, before: nil, limit: 50)
         let gate = NotificationTestGate()

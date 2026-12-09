@@ -292,4 +292,71 @@ struct JoinInfoTests {
             try await backend.setJoinInfo(gameID: MockFixtures.GameID.roundNight, "mine now")
         }
     }
+
+    // MARK: Campus-only plans (1.1)
+
+    /// The Illinois Tech Smash lobby is campus-only: a Tec student sees it, can't join it, and gets
+    /// "Illinois Tech students only" where "Count me in" would be.
+    @Test func aCampusOnlyPlanAtAnotherSchoolIsSeenButNotJoined() async throws {
+        let (store, backend) = await store()
+        let smash = try #require(store.game(MockFixtures.GameID.onlineIITLater))
+        #expect(smash.campusOnly && smash.hostCampusID == MockFixtures.iit.id)
+        #expect(store.isClosedToMe(smash))
+        #expect(smash.campusOnlyLabel == "Illinois Tech students only")
+        await #expect(throws: DomainError.notAllowed) { try await backend.joinGame(id: smash.id) }
+
+        // The other IIT lobby is open to everyone.
+        let valorant = try #require(store.game(MockFixtures.GameID.onlineIIT))
+        #expect(!store.isClosedToMe(valorant))
+
+        // Chicagoland's "open" count leaves the locked one out, as it does a full one.
+        let games = [smash, valorant]
+        let lobbies = OnlineLobbies(
+            places: MockFixtures.onlinePlaces, games: games, homeCountry: "mx", homeCity: "monterrey",
+            closedIDs: store.closedToMeIDs(games)
+        )
+        let chicagoland = try #require(lobbies.place("chicagoland"))
+        #expect(lobbies.games(in: chicagoland).count == 2)
+        #expect(lobbies.count(in: chicagoland) == 1)
+    }
+
+    @Test func aHostCanKeepAPlanToTheirCampus() async throws {
+        let (store, _) = await store()
+        let form = GameFormViewModel()
+        form.sport = try #require(store.postableActivities.first { $0.slug == "valorant" })
+        form.isVirtual = true
+        form.name = "Tec only ranked"
+        form.day = form.dayOptions[1]
+        form.campusOnly = true
+        #expect(await form.save(in: store))
+
+        let created = try #require(store.lastCreatedID.flatMap(store.game))
+        #expect(created.campusOnly && created.hostCampusID == MockFixtures.tec.id)
+        // Your own campus-only plan isn't closed to you.
+        #expect(!store.isClosedToMe(created))
+
+        // Editing starts from it, and can turn it off.
+        let edit = GameFormViewModel(editing: created)
+        #expect(edit.campusOnly)
+        edit.campusOnly = false
+        #expect(await edit.save(in: store))
+        #expect(store.game(created.id)?.campusOnly == false)
+    }
+
+    /// Filter plans › Only my campus keeps Tec's lobbies and drops Illinois Tech's.
+    @Test func onlyMyCampusFiltersToYourSchool() async throws {
+        let (store, _) = await store()
+        let vm = EventMapViewModel()
+        vm.setCampus(store.campus)
+        let all = vm.onlineGames(in: store)
+        #expect(all.contains { $0.hostCampusID == MockFixtures.iit.id })
+
+        vm.myCampusOnly = true
+        let mine = vm.onlineGames(in: store)
+        #expect(!mine.isEmpty && mine.count < all.count)
+        #expect(mine.allSatisfy { $0.hostCampusID == nil || $0.hostCampusID == MockFixtures.tec.id })
+        #expect(vm.activeFilterCount == 1)
+        vm.resetFilters()
+        #expect(!vm.myCampusOnly)
+    }
 }

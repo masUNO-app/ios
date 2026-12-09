@@ -48,7 +48,7 @@ struct AnnouncementTests {
     // MARK: Chat sends
 
     private func pending(_ error: DomainError? = nil, id: UUID = UUID()) -> ChatViewModel.Pending {
-        .init(id: id, body: "On my way", sentAt: .now, error: error)
+        .init(id: id, senderID: me.id, body: "On my way", sentAt: .now, error: error)
     }
 
     @Test func aSendThatJustFailedIsSaidOnce() {

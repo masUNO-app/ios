@@ -1088,6 +1088,19 @@ final class GameStore {
         return joinLockedUntil
     }
 
+    /// A campus-only plan at another campus: you see it but can't join (`join_game` answers
+    /// `not_allowed`). Never once you're in it, and never for a guest, who's asked for an account first.
+    func isClosedToMe(_ game: Game) -> Bool {
+        guard game.campusOnly, !game.isGoing, !isGuest,
+              let host = game.hostCampusID, let mine = campus?.id else { return false }
+        return host != mine
+    }
+
+    /// The ones among `games` that are closed to you, for counting open lobbies.
+    func closedToMeIDs(_ games: [Game]) -> Set<UUID> {
+        Set(games.lazy.filter(isClosedToMe).map(\.id))
+    }
+
     /// How long leaving `game` now would lock joining for, or nil if it wouldn't: a strike past
     /// the free ones (`JoinLockout`).
     func lockoutIfLeaving(_ game: Game, now: Date = .now) -> TimeInterval? {
@@ -1105,6 +1118,8 @@ final class GameStore {
         }
         guard !isGuest, context == sessionID, let before = game(id), !before.isGoing else { return }
         if before.hasBlockedAttendee { return fail(.blocked) }
+        // The button says so already; this covers a stale screen. The server answers the same.
+        if isClosedToMe(before) { return fail(.notAllowed) }
         if before.isFull { return fail(.full) }
         if joinLock() != nil { return fail(.joinLocked) }
         let attendeesBefore = beginMembership(id, joining: true, before: before)

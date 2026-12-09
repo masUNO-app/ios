@@ -72,9 +72,11 @@ struct OnlineMapView: View {
     // MARK: Data
 
     private var lobbies: OnlineLobbies {
-        OnlineLobbies(
-            places: store.onlinePlaces, games: mapViewModel.onlineGames(in: store, now: now),
-            homeCountry: store.campus?.country, homeCity: store.campus?.city
+        let games = mapViewModel.onlineGames(in: store, now: now)
+        return OnlineLobbies(
+            places: store.onlinePlaces, games: games,
+            homeCountry: store.campus?.country, homeCity: store.campus?.city,
+            closedIDs: store.closedToMeIDs(games)
         )
     }
 

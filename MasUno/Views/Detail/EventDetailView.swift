@@ -368,7 +368,7 @@ struct EventDetailView: View {
                 }
                 .buttonStyle(.plain)
             }
-        } else if event.place.isVirtual, state == .open || state == .full, !event.hidesPeople {
+        } else if event.place.isVirtual, state == .open || state == .full, !event.hidesPeople, !store.isClosedToMe(event) {
             detailRow("lock") {
                 Text("Join details show once you join")
                     .font(.rounded(.footnote))
@@ -467,6 +467,8 @@ struct EventDetailView: View {
             case .open:
                 barColumn(caption: store.isGuest
                     ? "Create a student account to take a spot."
+                    : store.isClosedToMe(event)
+                    ? "The host kept this plan to students at their school."
                     : store.joinLock() != nil
                     ? "You left a lot of plans right after joining, so joining is paused for a bit."
                     : "One tap and you're in. Change your mind anytime.") {
@@ -504,6 +506,10 @@ struct EventDetailView: View {
                     }
                     Button("Edit plan") { appViewModel.presentGameForm(editing: event.id) }
                         .pill(.secondary)
+                }
+            case .full where store.isClosedToMe(event):
+                barColumn(caption: "The host kept this plan to students at their school.") {
+                    CampusOnlyButton(event: event)
                 }
             case .full:
                 let isOn = store.hasSpotAlert(event.id)
