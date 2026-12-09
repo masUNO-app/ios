@@ -81,10 +81,17 @@ final class ChatScrollUITests: XCTestCase {
         let latest = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Message 60")).firstMatch
         assertVisible(latest)
         let earlier = app.buttons["Earlier messages"]
-        for _ in 0..<8 where !earlier.isHittable {
+        // iOS 18 reports rows behind a safe-area inset as hittable. The pinned card's last
+        // label has 12 pt of card padding and 8 pt of outer padding below it; clear both
+        // before tapping, so XCTest cannot send the tap to the card covering the button.
+        let timelineTop = app.staticTexts["No meet-up spot yet"].frame.maxY + 20
+        func earlierIsVisible() -> Bool {
+            earlier.isHittable && earlier.frame.minY >= timelineTop
+        }
+        for _ in 0..<8 where !earlierIsVisible() {
             app.scrollViews.firstMatch.swipeDown(velocity: .slow)
         }
-        XCTAssertTrue(earlier.isHittable)
+        XCTAssertTrue(earlierIsVisible(), "Earlier messages must be below the pinned card before tapping")
         earlier.tap()
         let scrollState = app.descendants(matching: .any).matching(identifier: "chat-test-latest").firstMatch
         let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "64 messages"), object: scrollState)
