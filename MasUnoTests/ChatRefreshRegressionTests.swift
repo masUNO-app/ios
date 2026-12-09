@@ -6,6 +6,8 @@ import Testing
 @MainActor
 private final class ScriptedChatRepository: ChatRepository {
     let backend: MockBackend
+    var olderCalls = 0
+    var older: (() async throws -> [ChatMessage])?
     var latestCalls = 0
     var acknowledgementCalls = 0
     var acknowledge: (() async throws -> Void)?
@@ -20,7 +22,9 @@ private final class ScriptedChatRepository: ChatRepository {
         return try await backend.fetchMessages(gameID: gameID, before: before, limit: limit)
     }
     func fetchMessages(gameID: UUID, before cursor: ChatMessageCursor, limit: Int) async throws -> [ChatMessage] {
-        try await backend.fetchMessages(gameID: gameID, before: cursor, limit: limit)
+        olderCalls += 1
+        if let older { return try await older() }
+        return try await backend.fetchMessages(gameID: gameID, before: cursor, limit: limit)
     }
     func fetchMessages(gameID: UUID, since: Date) async throws -> [ChatMessage] {
         if let incremental { return try await incremental() }
@@ -80,6 +84,54 @@ struct ChatRefreshRegressionTests {
         )
         store.isChatEnabled = true
         await store.load()
+    }
+
+    @Test func restoringHistoryRefetchesOlderPagesAfterPrivacyRefresh() async throws {
+        let gameID = MockFixtures.GameID.going
+        for index in 1...120 {
+            backend.now += 1
+            backend.receiveMessage(from: MockFixtures.maya, in: gameID, body: "History \(index)")
+        }
+        await chat.reload(in: store)
+        await chat.loadOlder(in: store)
+        await chat.loadOlder(in: store)
+        let anchor = try #require(chat.messages.first)
+        await store.refresh()
+        chat.synchronize(in: store)
+        #expect(chat.messages.isEmpty)
+        await chat.reload(in: store)
+        #expect(!chat.messages.contains { $0.id == anchor.id })
+        await chat.restoreHistory(through: anchor.createdAt, in: store)
+        #expect(chat.messages.contains { $0.id == anchor.id })
+    }
+
+    @Test func restoringHistoryStopsOnAnOlderPageFailure() async throws {
+        for index in 1...60 {
+            backend.now += 1
+            backend.receiveMessage(from: MockFixtures.maya, in: MockFixtures.GameID.going, body: "History \(index)")
+        }
+        await chat.reload(in: store)
+        let date = try #require(chat.messages.first).createdAt.addingTimeInterval(-3600)
+        repository.older = { throw DomainError.offline }
+        await chat.restoreHistory(through: date, in: store)
+        #expect(repository.olderCalls == 1)
+        #expect(chat.hasLoaded)
+        #expect(chat.messages.count == ChatViewModel.pageSize)
+    }
+
+    @Test func aSendKeepsItsTimelineIdentityAfterAcknowledgement() async throws {
+        await chat.reload(in: store)
+        chat.draft = "On my way"
+        chat.send(in: store)
+        let pending = try #require(chat.rows(in: store).last)
+        let id = try #require(chat.pending.first?.id)
+        await chat.deliver(id, in: store)
+        let delivered = try #require(chat.rows(in: store).first {
+            if case .message(let message, _) = $0 { return message.clientID == id }
+            return false
+        })
+        #expect(chat.pending.isEmpty)
+        #expect(pending.id == delivered.id)
     }
 
     @Test func aNewReadDuringAcknowledgementIsNotLost() async {

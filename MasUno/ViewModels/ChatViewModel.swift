@@ -25,9 +25,18 @@ final class ChatViewModel {
         var id: String {
             switch self {
             case .day(let date): "day-\(date.timeIntervalSinceReferenceDate)"
-            case .message(let message, _): message.id.uuidString
+            case .message(let message, _): message.clientID.uuidString
             case .activity(let entry): entry.id.uuidString
             case .pending(let pending): pending.id.uuidString
+            }
+        }
+
+        var date: Date {
+            switch self {
+            case .day(let date): date
+            case .message(let message, _): message.createdAt
+            case .activity(let entry): entry.at
+            case .pending(let pending): pending.sentAt
             }
         }
     }
@@ -356,6 +365,19 @@ final class ChatViewModel {
             merge(page)
         } catch {
             if isCurrent(session, in: store), !OperationCancellation.isCancellation(error) { store.noteFailure(store.domainError(error), resource: "chat:\(gameID)") }
+        }
+    }
+
+    /// Re-fetch the history containing the reader's anchor after privacy invalidation. Every
+    /// page uses the current authorization; no old messages are retained to restore a position.
+    /// A failed/empty/non-advancing page stops the loop, leaving the usual retry UI available.
+    func restoreHistory(through date: Date, in store: GameStore) async {
+        prepare(in: store)
+        let session = currentContext(in: store)
+        while !Task.isCancelled, isCurrent(session, in: store), hasOlder,
+              let oldest = messages.first, oldest.createdAt > date {
+            await loadOlder(in: store)
+            guard let next = messages.first, next.id != oldest.id else { return }
         }
     }
 

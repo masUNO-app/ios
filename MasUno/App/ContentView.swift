@@ -201,8 +201,8 @@ struct ContentView: View {
             EventMapView()
                 .navigationDestination(for: Route.self) { route in
                     switch route {
-                    case .game(let id): EventDetailView(eventID: id)
-                    case .chat(let id): GroupChatView(eventID: id)
+                    case .game(let id): EventDetailView(eventID: id).id(id)
+                    case .chat(let id): GroupChatView(eventID: id).id(id)
                     case .me(let tab, let editsProfile): MeView(tab: tab, editsProfile: editsProfile)
                     case .settings: SettingsView()
                     case .blockedPeople: BlockedPeopleView()
