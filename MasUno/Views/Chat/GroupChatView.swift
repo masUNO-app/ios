@@ -148,12 +148,12 @@ struct GroupChatView: View {
         let names = mentionNames()
         let ready = isTimelineReady
 
-        let chat = messageList(event, rows: rows, names: names, lastJoin: lastJoin, ready: ready)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            pinnedCard(event, state: state)
-                .background(alignment: .top) { bandCover(event) }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        let chat = VStack(spacing: 0) {
+            messageList(event, rows: rows, names: names, lastJoin: lastJoin, ready: ready)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    pinnedCard(event, state: state)
+                        .background(alignment: .top) { bandCover(event) }
+                }
             if store.isChatEnabled { bottomBar(event) }
         }
         .background { band(event) }
@@ -224,7 +224,7 @@ struct GroupChatView: View {
             do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
             guard !Task.isCancelled, !isUserScrolling else { return }
             if followsLatest {
-                position.scrollTo(edge: .bottom)
+                position.scrollTo(id: Self.bottomID, anchor: .bottom)
             } else if restoresPosition, let anchor = readingAnchor, anchor.session == store.sessionID {
                 // A deleted/blocked row must not be restored. Use the nearest surviving row.
                 let readable = rows.filter { if case .day = $0 { false } else { true } }
@@ -386,6 +386,7 @@ struct GroupChatView: View {
                     Button(String("Receive test message"), systemImage: "arrow.down.message") {
                         backend.now += 1
                         backend.receiveMessage(from: MockFixtures.sam, in: eventID, body: "New live message")
+                        backend.now += 1 // A subsequent send is newer even with the frozen test clock.
                     }
                     .labelStyle(.iconOnly)
                     .accessibilityIdentifier("chat-test-receive")
