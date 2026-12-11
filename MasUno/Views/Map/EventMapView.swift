@@ -38,6 +38,8 @@ struct EventMapView: View {
     @State private var modeButtonWidth: CGFloat = 0
     /// With a vertical bar, the search field only shows after tapping Search in the bar.
     @State private var showsSearchField = false
+    /// The Online view has been opened, so it stays loaded behind the real map (`mapContent`).
+    @State private var hasShownOnline = false
     @FocusState private var isSearchFocused: Bool
     /// Bottom bars, or the iPhone Duo's side bar. Read at the root, since a reader in here missed
     /// the change after a fold.
@@ -250,15 +252,22 @@ struct EventMapView: View {
         .padding(.top, 8)
     }
 
-    /// The real map, or the Online view.
-    @ViewBuilder
+    /// The real map, or the Online view. Both stay loaded once shown and the switch only fades
+    /// between them: tearing down and rebuilding the real map on every switch made it redraw its
+    /// tiles under the bottom bar, and the glass buttons there (Make a plan, the avatar) rippled
+    /// as they re-read what's behind them, most of all on quick back-and-forth switches.
     private func mapContent(_ frame: EventMapViewModel.MapFrame) -> some View {
-        if showsOnline {
-            OnlineMapView(model: online, mapViewModel: viewModel, now: presentationTime)
-                .transition(.opacity)
-        } else {
+        ZStack {
             map(frame, now: presentationTime)
-                .transition(.opacity)
+                .modifier(MapLayer(isShown: !showsOnline))
+            // Built the first time you open it, then kept.
+            if showsOnline || hasShownOnline {
+                OnlineMapView(model: online, mapViewModel: viewModel, now: presentationTime)
+                    .modifier(MapLayer(isShown: showsOnline))
+            }
+        }
+        .onChange(of: showsOnline, initial: true) { _, isOnline in
+            if isOnline { hasShownOnline = true }
         }
     }
 
@@ -1110,5 +1119,17 @@ private struct MapProfileSizing: ViewModifier {
         } else {
             content.glassCircle()
         }
+    }
+}
+
+/// One of the two maps, shown or faded out. A hidden one takes no taps and is gone for VoiceOver.
+private struct MapLayer: ViewModifier {
+    var isShown: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isShown ? 1 : 0)
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
     }
 }
