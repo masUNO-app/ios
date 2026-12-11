@@ -553,6 +553,8 @@ final class ChatViewModel {
     func react(_ emoji: String, to message: ChatMessage, in store: GameStore) {
         prepare(in: store)
         guard hasAccess(in: store), authorizedContext == context else { return }
+        // The message as it is now: a menu can hold one from before a reaction arrived.
+        let message = messages.first { $0.id == message.id } ?? message
         let wanted = myReaction(to: message, in: store) == emoji ? nil : emoji
         reactionEdits[message.id] = .some(wanted)
         guard reactionTasks[message.id] == nil else { return }

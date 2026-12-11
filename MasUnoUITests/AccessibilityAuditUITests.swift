@@ -46,6 +46,9 @@ final class AccessibilityAuditUITests: XCTestCase {
                   limits: ["profile": 4, "invites": 3, "onboarding-about": 1],
                   reason: "Not identified: the audit names no element, and it isn't the person tokens. Recheck in Accessibility Inspector"),
         Allowance(type: .elementDetection, element: "",
+                  limits: ["chat-gifs": 3],
+                  reason: "The chat dimmed behind the half-height sheet. At full height, with the chat covered, there are none (checked Dec 11)"),
+        Allowance(type: .elementDetection, element: "",
                   limits: ["picker": 2],
                   reason: "iOS 18: the pin's label and emoji, hidden from VoiceOver and invisible while the search is focused"),
         Allowance(type: .elementDetection, element: "",
@@ -81,6 +84,8 @@ final class AccessibilityAuditUITests: XCTestCase {
     ]
     @MainActor static let me = [
         Screen("chat") { $0.descendants(matching: .any)["chat-composer"] },
+        Screen("chat-social") { $0.descendants(matching: .any)["chat-gif"] },
+        Screen("chat-gifs") { $0.descendants(matching: .any)["gif-search"] },
         Screen("me") { $0.buttons["Leave Volleyball at the arena"] },
         Screen("me-hosting") { $0.buttons["Edit Sunday pickup soccer"] },
         Screen("profile") { $0.staticTexts["Edit profile"] },

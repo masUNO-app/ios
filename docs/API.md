@@ -44,6 +44,8 @@ An RPC fails with `raise exception '<code>'`, so PostgREST returns the code as `
 | `invalid_input` | `.invalidInput` | Anything else out of range or malformed. |
 | `chat_rules_required` | `.chatRulesRequired` | `send_message` before `accept_chat_rules`. The app shows "Before you chat". |
 | `chat_disabled` | `.chatDisabled` | `send_message` while `app_config.chat_enabled` isn't `true`. |
+| `gifs_disabled` | `.gifsDisabled` | `send_message` with a GIF while `app_config.gifs_enabled` isn't `true` (1.2). |
+| `flair_reserved` | `.flairReserved` | `set_flair` with a word that could pass for a host or staff (1.2). |
 | `rate_limited` | `.rateLimited` | More than 20 messages in a minute, or more than 5 wrong invite codes in an hour (`redeem_invite`). |
 | `invalid_invite` | `.invalidInvite` | `redeem_invite`: no such code, already used, your own, or its member is banned (1.0). |
 
@@ -241,7 +243,7 @@ How `GameRepository` reads it:
 ### `game_attendees` → `Attendee`
 
 `event_id`, `user_id`, `first_name`, `last_initial`, `grad_year`, `role`, `joined_at`, `is_beta_tester` (1.0;
-missing on an older server, read as `false`). Excludes anyone in a blocked pair with the reader. `going_count` still counts hidden peers in another host’s game. A host/player block removes the player from active games and frees the spot.
+missing on an older server, read as `false`), `flair?` (1.2). Excludes anyone in a blocked pair with the reader. `going_count` still counts hidden peers in another host’s game. A host/player block removes the player from active games and frees the spot.
 `fetchAttendees` orders host first, then by `joined_at`. A weekly open plan has no host row, so it starts with the first person who joined.
 
 ### `game_activity` → `GameActivityEntry`
@@ -392,7 +394,36 @@ chat. Games with none have no row.
   your own message or one you can't see. Reasons are the same as `report`.
 - Deleting an account deletes its messages. Message text is deleted 30 days after its game ended.
 
+### Chat in 1.2
+
+Added by `20261212000000_chat_1_2`. Builds before 1.2 keep working: they skip the new columns and events,
+show a GIF as its text ("GIF · Happy dance"), and aren't shown to others as active or as having read.
+
+| RPC | Returns | Errors |
+| --- | --- | --- |
+| `react(p_message_id uuid, p_emoji text default null)` | `game_messages` | `not_found`, `invalid_input`, `chat_disabled`, `cancelled`, `ended`, `chat_rules_required` |
+| `send_message(…, p_gif jsonb default null)` | `game_messages` | as above, and `gifs_disabled` |
+| `chat_members(p_game_id uuid)` | set of `user_id`, `read_at?`, `last_active_at?` | — |
+| `touch_presence()` | `void` | — |
+| `set_activity_sharing(p_on boolean)` | `boolean` | — |
+| `set_flair(p_flair text)` | `text` | `invalid_text`, `flair_reserved` |
+
+- **Reactions.** One per person per message, from 👍 ❤️ 😂 😮 🙌 🔥; null takes yours back. `game_messages.reactions`
+  is `[{emoji, user_id, first_name, last_initial, grad_year}]`, oldest first, without anyone in a blocked pair
+  with the reader. Reactions don't notify.
+- **GIFs.** `p_gif` is `{"id", "width", "height"}` and `p_body` is the caption. Only GIPHY's ID is stored
+  (`gif_id`, `gif_width`, `gif_height`); the app builds the media link. The app needs `GIPHY_API_KEY` to
+  search and hides its GIF button without one. `app_config.gifs_enabled` turns sending off.
+- **Read receipts and last active** share one switch, `my_profile.shares_activity`, on by default. Off works
+  both ways: `chat_members` is empty for you, and you're not in anyone else's. The app calls `touch_presence`
+  about once a minute while it's open; "Active now" is the last 2.5 minutes. `mark_chat_read` records the
+  receipt only while you share.
+- **Chat tag.** `set_flair` sets the tag shown beside your name, up to 20 characters; null removes it. It's
+  `flair` on `my_profile` and `game_attendees`, and `sender_flair` on `game_messages`.
+
 ### Realtime
+
+1.2 adds two events to the channel below: `reaction` with `{"id": "<message id>"}`, and `read` with `{}`.
 
 Each new message or `game_activity` row sends a Broadcast on the private channel `game:<game id>:chat`
 (the ID in lowercase), with event `message` or `activity` and payload `{"id": "<row id>"}`. Only people in

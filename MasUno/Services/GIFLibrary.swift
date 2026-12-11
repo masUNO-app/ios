@@ -109,7 +109,7 @@ final class GIPHYLibrary: GIFLibrary {
             struct Item: Decodable {
                 struct Images: Decodable {
                     struct Size: Decodable { let width: String; let height: String }
-                    let fixed_width: Size
+                    let fixed_width: Size?
                 }
                 let id: String
                 let title: String?
