@@ -21,6 +21,46 @@
         }
       }
     },
+    "e.g. discord.gg/abc123 or party code 7XK2" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "p. ej. discord.gg/abc123 o código 7XK2"
+          }
+        }
+      }
+    },
+    "Group chat link or party code (optional)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlace del chat de grupo o código de party (opcional)"
+          }
+        }
+      }
+    },
+    "Open in Discord" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir en Discord"
+          }
+        }
+      }
+    },
+    "Open in WhatsApp" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir en WhatsApp"
+          }
+        }
+      }
+    },
     "· Host" : {
       "localizations" : {
         "es" : {
@@ -2674,16 +2714,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "p. ej., Junto al árbol grande afuera de la biblioteca"
-          }
-        }
-      }
-    },
-    "e.g. Party code 7XK2, Discord hana#1" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "p. ej. Código 7XK2, Discord hana#1"
           }
         }
       }
@@ -5424,16 +5454,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pádel, falta el cuarto"
-          }
-        }
-      }
-    },
-    "Party code or Discord (optional)" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código de party o Discord (opcional)"
           }
         }
       }

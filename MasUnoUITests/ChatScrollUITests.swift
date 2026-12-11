@@ -39,6 +39,10 @@ final class ChatScrollUITests: XCTestCase {
         let sent = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Checking the chat while I type")).firstMatch
         XCTAssertFalse((composer.value as? String)?.contains("Checking the chat") == true)
         assertVisible(sent)
+        // Allow room for the timestamp and padding below the last bubble.
+        let gap = composer.frame.minY - sent.frame.maxY
+        XCTAssertGreaterThanOrEqual(gap, 0)
+        XCTAssertLessThan(gap, 64, "Sending must keep the last bubble next to the composer")
     }
 
     @MainActor func testReadingOlderMessagesIsPreservedWhileTypingAndReceiving() {

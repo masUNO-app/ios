@@ -172,6 +172,19 @@ final class ChatViewModel {
         return rows
     }
 
+    /// The messages that end a run: the next row isn't the same person's message within `runGap`.
+    /// Your own time goes under the last bubble of a run, not between your bubbles (1.1.1).
+    static func runEnds(in rows: [Row]) -> Set<String> {
+        var ends = Set<String>()
+        for (index, row) in rows.enumerated() {
+            guard case .message = row else { continue }
+            let next = index + 1 < rows.count ? rows[index + 1] : nil
+            if case .message(_, showsSender: false)? = next { continue }
+            ends.insert(row.id)
+        }
+        return ends
+    }
+
     // MARK: Loading
 
     /// The scene owns this task. A failed or ended subscription reconnects, with reconciliation

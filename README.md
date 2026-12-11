@@ -8,6 +8,9 @@ fill the last open spots. SwiftUI, iOS 18.0+, with Liquid Glass controls on iOS 
 - **`main`** also has one global map, sign-up with any `.edu` / `.edu.mx` email, the blocked sign-up digest
   and the push fix (#31).
 - **1.1 is in progress:** campus-only plans and the "Only my campus" filter (`campus-only-plans`).
+- **1.1.1 (`release/1.1.1`):** the fix for the crash when opening the app from a notification, Discord or
+  WhatsApp invites in the join details of any plan, your chat time under the last bubble of a run, and a
+  steadier switch between the in-person and Online maps.
 
 Docs: [Spec](docs/SPEC.md) · [API contract](docs/API.md) · [QA script](docs/QA.md) · [Backend](supabase/README.md) ·
 [Trello](https://trello.com/b/mq7VsJY6/2026-unamas)
@@ -94,6 +97,13 @@ docs/              # Spec, API contract, QA script, submission notes
 - **One global map.** Every campus but the demo shares one region, so students see and join every school's plans.
   In 1.1 a host can make a plan campus-only (others see it but can't join), and the Filter sheet can hide other
   schools' plans.
+- **Join details** (a party code or a group chat invite) are read only by the host and the people going, on online
+  and in-person plans. The server refuses links, so a Discord or WhatsApp invite is saved without its https://
+  (`discord.gg/abc123`) and the plan opens it (`JoinLink`). Any other link is still refused.
+- **Notification taps:** `NotificationCenterBridge` uses the delegate's completion-handler methods and calls them on
+  the main thread (`finishOnMain`). The async forms crashed opening the app from a notification.
+- **Map switch:** the real map stays loaded under the Online view, which fades in and out on top (`MapLayer`).
+  Rebuilding the real map on every switch made the bottom bar's glass ripple.
 - **Guests** see the map and plans without names. Joining, saving, hosting and Who's going ask for an account.
 - **Language:** Spanish when the device is in Spanish, English otherwise. Settings › Language overrides it. Strings
   live in `MasUno/Localizable.xcstrings`. Build copy outside `Text` with `String.app("…")` so the override applies.

@@ -225,8 +225,8 @@ struct VirtualPlanTests {
     }
 }
 
-/// Join details (party code, Discord): set with a new online plan, read only by the people going,
-/// and checked like notes.
+/// Join details (party code, Discord or WhatsApp link): set with a new plan, online or in person,
+/// read only by the people going, and checked like notes.
 @MainActor
 struct JoinInfoTests {
     private func store() async -> (GameStore, MockBackend) {
@@ -274,6 +274,50 @@ struct JoinInfoTests {
         #expect(form.firstInvalidField == .joinInfo)
         form.joinInfo = String(repeating: "a", count: GameDraft.joinInfoLimit + 10)
         #expect(form.joinInfo.count == GameDraft.joinInfoLimit)
+    }
+
+    // MARK: Group chat links (1.1.1)
+
+    @Test func aPastedInviteLosesItsHTTPSoItSaves() {
+        #expect(JoinLink.normalized("https://discord.gg/abc123") == "discord.gg/abc123")
+        #expect(JoinLink.normalized("Join: https://www.discord.com/invite/Ab-9_x tonight") == "Join: discord.com/invite/Ab-9_x tonight")
+        #expect(JoinLink.normalized("http://chat.whatsapp.com/KxZ9") == "chat.whatsapp.com/KxZ9")
+        // Any other link stays as typed, so it's still refused.
+        #expect(JoinLink.normalized("https://example.com/discord.gg") == "https://example.com/discord.gg")
+        #expect(TextFilter.hasLink(JoinLink.normalized("https://example.com")))
+        #expect(!TextFilter.hasLink(JoinLink.normalized("https://discord.gg/abc123")))
+    }
+
+    @Test func discordAndWhatsAppInvitesOpen() throws {
+        let discord = try #require(JoinLink.firstInvite(in: "Party code 7XK2, discord.gg/abc123"))
+        #expect(discord.url == URL(string: "https://discord.gg/abc123"))
+        #expect(discord.app == .discord)
+        let whatsApp = try #require(JoinLink.firstInvite(in: "https://chat.whatsapp.com/KxZ9aB"))
+        #expect(whatsApp.url == URL(string: "https://chat.whatsapp.com/KxZ9aB"))
+        #expect(whatsApp.app == .whatsApp)
+        #expect(JoinLink.firstInvite(in: "DISCORD.COM/invite/Ab9")?.url == URL(string: "https://discord.com/invite/Ab9"))
+        // A handle or a look-alike host isn't an invite.
+        #expect(JoinLink.firstInvite(in: "Discord hana#1") == nil)
+        #expect(JoinLink.firstInvite(in: "notdiscord.gg/abc") == nil)
+        #expect(JoinLink.firstInvite(in: "evil.discord.gg/abc") == nil)
+    }
+
+    @Test func anInPersonPlanKeepsItsGroupChatLink() async throws {
+        let (store, _) = await store()
+        let form = GameFormViewModel()
+        form.sport = try #require(store.postableActivities.first { $0.kind == "sport" })
+        form.name = "Pickup after class"
+        form.day = form.dayOptions[1]
+        form.place = MockFixtures.Places.basketballCourts
+        form.joinInfo = "https://chat.whatsapp.com/KxZ9aB"
+        #expect(await form.save(in: store))
+        let id = try #require(store.lastCreatedID)
+        #expect(store.joinInfoByGame[id] == "chat.whatsapp.com/KxZ9aB")
+
+        // An in-person edit starts from them too.
+        let edit = GameFormViewModel(editing: try #require(store.game(id)))
+        await edit.loadJoinInfo(from: store)
+        #expect(edit.joinInfo == "chat.whatsapp.com/KxZ9aB")
     }
 
     @Test func onlyThePeopleGoingReadThem() async throws {

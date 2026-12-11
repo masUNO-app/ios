@@ -148,12 +148,12 @@ struct GroupChatView: View {
         let names = mentionNames()
         let ready = isTimelineReady
 
-        let chat = messageList(event, rows: rows, names: names, lastJoin: lastJoin, ready: ready)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            pinnedCard(event, state: state)
-                .background(alignment: .top) { bandCover(event) }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        let chat = VStack(spacing: 0) {
+            messageList(event, rows: rows, names: names, lastJoin: lastJoin, ready: ready)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    pinnedCard(event, state: state)
+                        .background(alignment: .top) { bandCover(event) }
+                }
             if store.isChatEnabled { bottomBar(event) }
         }
         .background { band(event) }
@@ -224,7 +224,15 @@ struct GroupChatView: View {
             do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
             guard !Task.isCancelled, !isUserScrolling else { return }
             if followsLatest {
-                position.scrollTo(edge: .bottom)
+                // Opening the chat goes to the bottom edge: on iOS 18 a jump to the bottom row's
+                // id across a lazy stack that isn't laid out yet could stop short, and the chat
+                // opened above the latest message. Once shown, the row's id keeps the last bubble
+                // beside the composer.
+                if restoresPosition {
+                    position.scrollTo(edge: .bottom)
+                } else {
+                    position.scrollTo(id: Self.bottomID, anchor: .bottom)
+                }
             } else if restoresPosition, let anchor = readingAnchor, anchor.session == store.sessionID {
                 // A deleted/blocked row must not be restored. Use the nearest surviving row.
                 let readable = rows.filter { if case .day = $0 { false } else { true } }
@@ -272,11 +280,12 @@ struct GroupChatView: View {
     /// part type-checks in reasonable time on older compilers (the iOS 18 job).
     private func timeline(_ event: Game, rows: [ChatViewModel.Row], names: [UUID: String], lastJoin: UUID?,
                           ready: Bool) -> some View {
-        ScrollView {
+        let runEnds = ChatViewModel.runEnds(in: rows)
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 9) {
                 if ready, store.isChatEnabled { olderMessages }
                 ForEach(rows) { row in
-                    rowView(row, in: event, lastJoin: lastJoin, names: names)
+                    rowView(row, in: event, lastJoin: lastJoin, names: names, endsRun: runEnds.contains(row.id))
                 }
                 Color.clear.frame(height: 1).id(Self.bottomID)
             }
@@ -385,6 +394,7 @@ struct GroupChatView: View {
                     Button(String("Receive test message"), systemImage: "arrow.down.message") {
                         backend.now += 1
                         backend.receiveMessage(from: MockFixtures.sam, in: eventID, body: "New live message")
+                        backend.now += 1 // A subsequent send is newer even with the frozen test clock.
                     }
                     .labelStyle(.iconOnly)
                     .accessibilityIdentifier("chat-test-receive")
@@ -524,7 +534,7 @@ struct GroupChatView: View {
     }
 
     @ViewBuilder
-    private func rowView(_ row: ChatViewModel.Row, in event: Game, lastJoin: UUID?, names: [UUID: String]) -> some View {
+    private func rowView(_ row: ChatViewModel.Row, in event: Game, lastJoin: UUID?, names: [UUID: String], endsRun: Bool) -> some View {
         switch row {
         case .day(let date):
             Text(EventFormat.day(date))
@@ -546,7 +556,7 @@ struct GroupChatView: View {
         case .message(let message, let showsSender):
             if message.sender.id == store.profile?.id {
                 ownMessage(message.body, mentions: message.mentions, names: names, color: event.activity.color,
-                           time: showsSender ? message.createdAt : nil)
+                           time: endsRun ? message.createdAt : nil, sentAt: message.createdAt, startsRun: showsSender)
                     .contextMenu { copyButton(message.body) }
                     .accessibilityActions { copyButton(message.body) }
             } else {
@@ -728,10 +738,11 @@ struct GroupChatView: View {
         }
     }
 
-    /// Your bubble, in the sport's color with ink text; the time, if any, sits under it. Mentions are
+    /// Your bubble, in the sport's color with ink text; the time sits under the last one of a run. Mentions are
     /// bold in ink, which is what reads on the sport color.
     private func ownMessage(
-        _ body: String, mentions: [UUID], names: [UUID: String], color: Color, time: Date?, isFaded: Bool = false
+        _ body: String, mentions: [UUID], names: [UUID: String], color: Color, time: Date?, sentAt: Date? = nil,
+        startsRun: Bool = false, isFaded: Bool = false
     ) -> some View {
         VStack(alignment: .trailing, spacing: 3) {
             messageText(body, mentions: mentions, names: names)
@@ -752,10 +763,11 @@ struct GroupChatView: View {
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 60)
-        .padding(.top, time == nil ? 0 : 4)
+        // Space above a run, as above someone else's name line.
+        .padding(.top, startsRun ? 4 : 0)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: String.app("You: \(body)")))
-        .accessibilityValue(Text(verbatim: time.map(EventFormat.time) ?? ""))
+        .accessibilityValue(Text(verbatim: sentAt.map(EventFormat.time) ?? ""))
         .accessibilityAddTraits(.isStaticText)
     }
 

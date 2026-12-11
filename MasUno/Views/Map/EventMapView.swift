@@ -250,15 +250,20 @@ struct EventMapView: View {
         .padding(.top, 8)
     }
 
-    /// The real map, or the Online view.
-    @ViewBuilder
+    /// The real map, or the Online view over it. The real map stays loaded under the Online view,
+    /// which fades in and out on top: tearing down and rebuilding the real map on every switch
+    /// made it redraw its tiles under the bottom bar, and the glass buttons there (Make a plan,
+    /// the avatar) rippled as they re-read what's behind them, most of all on quick back-and-forth
+    /// switches. The Online view is drawn, not tiled, so rebuilding it is cheap, and taking it out
+    /// keeps its bubbles out of VoiceOver (hiding it left them there on iOS 18).
     private func mapContent(_ frame: EventMapViewModel.MapFrame) -> some View {
-        if showsOnline {
-            OnlineMapView(model: online, mapViewModel: viewModel, now: presentationTime)
-                .transition(.opacity)
-        } else {
+        ZStack {
             map(frame, now: presentationTime)
-                .transition(.opacity)
+                .modifier(MapLayer(isShown: !showsOnline))
+            if showsOnline {
+                OnlineMapView(model: online, mapViewModel: viewModel, now: presentationTime)
+                    .transition(.opacity)
+            }
         }
     }
 
@@ -1110,5 +1115,18 @@ private struct MapProfileSizing: ViewModifier {
         } else {
             content.glassCircle()
         }
+    }
+}
+
+/// The real map, shown or faded out under the Online view. Hidden, it takes no taps and is gone
+/// for VoiceOver.
+private struct MapLayer: ViewModifier {
+    var isShown: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isShown ? 1 : 0)
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
     }
 }

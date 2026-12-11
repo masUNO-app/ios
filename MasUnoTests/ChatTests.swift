@@ -185,6 +185,21 @@ struct ChatViewModelTests {
         #expect(shown == [true, false])
     }
 
+    @Test func theTimeGoesUnderTheLastMessageOfARun() async {
+        await chat.reload(in: store)
+        backend.receiveMessage(from: MockFixtures.sam, in: going, body: "First")
+        backend.receiveMessage(from: MockFixtures.sam, in: going, body: "Second")
+        await chat.fetchNew(in: store)
+        let rows = chat.rows(in: store)
+        let ends = ChatViewModel.runEnds(in: rows)
+        let shown = rows.compactMap { row -> Bool? in
+            if case .message(let message, _) = row, ["First", "Second"].contains(message.body) { return ends.contains(row.id) }
+            return nil
+        }
+        // Not between the two bubbles (1.1.1), under the second.
+        #expect(shown == [false, true])
+    }
+
     @Test func sendShowsBeforeTheServerAnswers() async {
         await chat.reload(in: store)
         backend.latency = .milliseconds(100)

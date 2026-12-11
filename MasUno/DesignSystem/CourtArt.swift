@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Court and field line art (SPEC §7.7.3), built as shapes rather than images. Each drawing is
@@ -307,7 +308,8 @@ private struct CourtMotionPolicy: ViewModifier {
                 isVisible = true
             }
             .onDisappear { isVisible = false }
-            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            // Posted on whatever thread changed the setting; read it on the main one.
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
                 lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
             }
     }
