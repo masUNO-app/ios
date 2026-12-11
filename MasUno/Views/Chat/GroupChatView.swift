@@ -272,11 +272,12 @@ struct GroupChatView: View {
     /// part type-checks in reasonable time on older compilers (the iOS 18 job).
     private func timeline(_ event: Game, rows: [ChatViewModel.Row], names: [UUID: String], lastJoin: UUID?,
                           ready: Bool) -> some View {
-        ScrollView {
+        let runEnds = ChatViewModel.runEnds(in: rows)
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 9) {
                 if ready, store.isChatEnabled { olderMessages }
                 ForEach(rows) { row in
-                    rowView(row, in: event, lastJoin: lastJoin, names: names)
+                    rowView(row, in: event, lastJoin: lastJoin, names: names, endsRun: runEnds.contains(row.id))
                 }
                 Color.clear.frame(height: 1).id(Self.bottomID)
             }
@@ -524,7 +525,7 @@ struct GroupChatView: View {
     }
 
     @ViewBuilder
-    private func rowView(_ row: ChatViewModel.Row, in event: Game, lastJoin: UUID?, names: [UUID: String]) -> some View {
+    private func rowView(_ row: ChatViewModel.Row, in event: Game, lastJoin: UUID?, names: [UUID: String], endsRun: Bool) -> some View {
         switch row {
         case .day(let date):
             Text(EventFormat.day(date))
@@ -546,7 +547,7 @@ struct GroupChatView: View {
         case .message(let message, let showsSender):
             if message.sender.id == store.profile?.id {
                 ownMessage(message.body, mentions: message.mentions, names: names, color: event.activity.color,
-                           time: showsSender ? message.createdAt : nil)
+                           time: endsRun ? message.createdAt : nil, sentAt: message.createdAt, startsRun: showsSender)
                     .contextMenu { copyButton(message.body) }
                     .accessibilityActions { copyButton(message.body) }
             } else {
@@ -728,10 +729,11 @@ struct GroupChatView: View {
         }
     }
 
-    /// Your bubble, in the sport's color with ink text; the time, if any, sits under it. Mentions are
+    /// Your bubble, in the sport's color with ink text; the time sits under the last one of a run. Mentions are
     /// bold in ink, which is what reads on the sport color.
     private func ownMessage(
-        _ body: String, mentions: [UUID], names: [UUID: String], color: Color, time: Date?, isFaded: Bool = false
+        _ body: String, mentions: [UUID], names: [UUID: String], color: Color, time: Date?, sentAt: Date? = nil,
+        startsRun: Bool = false, isFaded: Bool = false
     ) -> some View {
         VStack(alignment: .trailing, spacing: 3) {
             messageText(body, mentions: mentions, names: names)
@@ -752,10 +754,11 @@ struct GroupChatView: View {
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 60)
-        .padding(.top, time == nil ? 0 : 4)
+        // Space above a run, as above someone else's name line.
+        .padding(.top, startsRun ? 4 : 0)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: String.app("You: \(body)")))
-        .accessibilityValue(Text(verbatim: time.map(EventFormat.time) ?? ""))
+        .accessibilityValue(Text(verbatim: sentAt.map(EventFormat.time) ?? ""))
         .accessibilityAddTraits(.isStaticText)
     }
 
