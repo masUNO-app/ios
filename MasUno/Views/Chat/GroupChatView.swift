@@ -224,7 +224,15 @@ struct GroupChatView: View {
             do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
             guard !Task.isCancelled, !isUserScrolling else { return }
             if followsLatest {
-                position.scrollTo(id: Self.bottomID, anchor: .bottom)
+                // Opening the chat goes to the bottom edge: on iOS 18 a jump to the bottom row's
+                // id across a lazy stack that isn't laid out yet could stop short, and the chat
+                // opened above the latest message. Once shown, the row's id keeps the last bubble
+                // beside the composer.
+                if restoresPosition {
+                    position.scrollTo(edge: .bottom)
+                } else {
+                    position.scrollTo(id: Self.bottomID, anchor: .bottom)
+                }
             } else if restoresPosition, let anchor = readingAnchor, anchor.session == store.sessionID {
                 // A deleted/blocked row must not be restored. Use the nearest surviving row.
                 let readable = rows.filter { if case .day = $0 { false } else { true } }
