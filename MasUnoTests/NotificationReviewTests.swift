@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UserNotifications
 @testable import masUNO
 
 nonisolated private final class StepLog: @unchecked Sendable {
@@ -244,5 +245,44 @@ struct NotificationReviewTests {
             order.add("handle")
         }
         #expect(order.snapshot.isEmpty)
+    }
+
+    // MARK: The delegate's completion handlers (1.1.1: opening the app from a notification crashed)
+
+    @Test func theDelegateAnswersBothNotificationCallbacks() {
+        // A signature that doesn't match iOS's is never called, with no error, so check the selectors.
+        let bridge = NotificationCenterBridge()
+        #expect(bridge.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:))))
+        #expect(bridge.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))))
+    }
+
+    @Test func aTapCalledOffTheMainThreadCompletesOnIt() async {
+        let order = StepLog()
+        // iOS calls the delegate on its own queue, as here.
+        let onMain = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            DispatchQueue.global().async {
+                finishOnMain({
+                    try? await Task.sleep(for: .milliseconds(20))
+                    order.add("tap")
+                }) {
+                    order.add("completion")
+                    continuation.resume(returning: Thread.isMainThread)
+                }
+            }
+        }
+        #expect(onMain)
+        #expect(order.snapshot == ["tap", "completion"])
+    }
+
+    @Test func aBannerDecisionReachesTheCompletionOnTheMainThread() async {
+        let result = await withCheckedContinuation { (continuation: CheckedContinuation<(UNNotificationPresentationOptions, Bool), Never>) in
+            DispatchQueue.global().async {
+                finishOnMain({ UNNotificationPresentationOptions.list }) { options in
+                    continuation.resume(returning: (options, Thread.isMainThread))
+                }
+            }
+        }
+        #expect(result.0 == .list)
+        #expect(result.1)
     }
 }

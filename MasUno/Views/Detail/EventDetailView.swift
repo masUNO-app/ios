@@ -329,31 +329,42 @@ struct EventDetailView: View {
         .cardSurface(radius: 20)
     }
 
-    /// The party code or Discord: to the host and players going, with Copy. An online plan tells
-    /// everyone else they show once they join, and the host how to add them.
+    /// The group chat link or party code: to the host and players going, with Copy, and Open for a
+    /// Discord or WhatsApp invite. An online plan tells everyone else they show once they join, and
+    /// the host how to add them.
     @ViewBuilder
     private func joinInfo(_ event: Game, state: GameStatus) -> some View {
         if state == .going || state == .hosting {
             if let info = store.joinInfoByGame[event.id] {
-                HStack(alignment: .top, spacing: 12) {
-                    detailRow("number") {
-                        Text("Join details")
-                            .font(.rounded(.footnote))
-                            .foregroundStyle(Theme.mutedLarge)
-                        Text(verbatim: info)
-                            .font(.rounded(.subheadline, .bold))
-                            .foregroundStyle(Theme.ink)
-                            .textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top, spacing: 12) {
+                        detailRow("number") {
+                            Text("Join details")
+                                .font(.rounded(.footnote))
+                                .foregroundStyle(Theme.mutedLarge)
+                            Text(verbatim: info)
+                                .font(.rounded(.subheadline, .bold))
+                                .foregroundStyle(Theme.ink)
+                                .textSelection(.enabled)
+                        }
+                        .accessibilityElement(children: .combine)
+                        Button("Copy", systemImage: "doc.on.doc") {
+                            UIPasteboard.general.string = info
+                            Announce.post(String.app("Copied"))
+                        }
+                        .labelStyle(.iconOnly)
+                        .pill(.secondary, expands: false, size: .regular)
+                        .accessibilityLabel(Text("Copy join details"))
+                        .accessibilityIdentifier("copy-join-info")
                     }
-                    .accessibilityElement(children: .combine)
-                    Button("Copy", systemImage: "doc.on.doc") {
-                        UIPasteboard.general.string = info
-                        Announce.post(String.app("Copied"))
+                    if let invite = JoinLink.firstInvite(in: info) {
+                        Button(openTitle(invite.app), systemImage: "arrow.up.forward.square") {
+                            openURL(invite.url)
+                        }
+                        .pill(.secondary, size: .regular)
+                        .padding(.leading, 32)
+                        .accessibilityIdentifier("open-join-link")
                     }
-                    .labelStyle(.iconOnly)
-                    .pill(.secondary, expands: false, size: .regular)
-                    .accessibilityLabel(Text("Copy join details"))
-                    .accessibilityIdentifier("copy-join-info")
                 }
             } else if event.place.isVirtual, state == .hosting {
                 Button {
@@ -374,6 +385,13 @@ struct EventDetailView: View {
                     .font(.rounded(.footnote))
                     .foregroundStyle(Theme.mutedLarge)
             }
+        }
+    }
+
+    private func openTitle(_ app: JoinLink.App) -> LocalizedStringKey {
+        switch app {
+        case .discord: "Open in Discord"
+        case .whatsApp: "Open in WhatsApp"
         }
     }
 

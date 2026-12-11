@@ -427,6 +427,7 @@ struct PushNotificationServiceTests {
         service.onOpen = { opened.append($0) }
         let payload = NotificationPayload(kind: "spot_open", gameID: gameID, outboxID: 42)
         await service.handle(action: UNNotificationDefaultActionIdentifier, payload: payload, reply: nil)
+        await service.markingOpened?.value
         #expect(spy.opened == [42])
         #expect(opened == [URL(string: "masuno://game/\(gameID.uuidString)")])
     }
@@ -439,19 +440,19 @@ struct PushNotificationServiceTests {
         #expect(opened == [URL(string: "masuno://map")])
     }
 
-    @Test func aTapRoutesBeforeASlowOpenedRequestFinishes() async {
+    @Test func aTapDoesNotWaitForTheOpenedRequest() async {
         let gate = NotificationTestGate()
         spy.beforeMarkOpened = { await gate.wait() }
         var opened: [URL?] = []
         service.onOpen = { opened.append($0) }
-        let task = Task {
-            await service.handle(action: UNNotificationDefaultActionIdentifier,
-                payload: NotificationPayload(kind: "winback", outboxID: 7), reply: nil)
-        }
-        await gate.waitUntilEntered()
+        // Returns while the request is still held: UIKit hears the tap is done straight away.
+        await service.handle(action: UNNotificationDefaultActionIdentifier,
+            payload: NotificationPayload(kind: "winback", outboxID: 7), reply: nil)
         #expect(opened == [URL(string: "masuno://map")])
+        await gate.waitUntilEntered()
+        #expect(spy.opened.isEmpty)
         gate.open()
-        await task.value
+        await service.markingOpened?.value
         #expect(spy.opened == [7])
     }
 

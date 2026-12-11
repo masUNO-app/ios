@@ -19,6 +19,8 @@ final class PushNotificationService {
     @ObservationIgnored private var token: String?
     @ObservationIgnored private var lastUploaded: Date?
     @ObservationIgnored private var accountGeneration = 0
+    /// The "opened" request for the last tap. A tap doesn't wait for it; tests do.
+    @ObservationIgnored private(set) var markingOpened: Task<Void, Never>?
     @ObservationIgnored private var deviceTask: Task<Void, Never>?
     /// A tap that arrived before the interface was ready.
     @ObservationIgnored private(set) var pendingRoute: URL?
@@ -206,18 +208,18 @@ final class PushNotificationService {
     /// A tap or a long-press action. Runs with the stored session.
     func handle(action: String, payload: NotificationPayload?, reply: String?) async {
         guard let payload else { return }
-        // Navigation must not wait for analytics (or a network timeout).
-        if action == UNNotificationDefaultActionIdentifier { deliver(payload.routeURL()) }
-        if let outboxID = payload.outboxID {
-            do {
-                try await repository.markOpened(outboxID)
-            } catch {
-                logger.error("Couldn't mark notification opened: \(error.localizedDescription, privacy: .public)")
+        if action == UNNotificationDefaultActionIdentifier {
+            // Opening the app waits for nothing: not analytics, and not a network timeout. UIKit
+            // hears the tap is handled as soon as the route is queued.
+            deliver(payload.routeURL())
+            if let outboxID = payload.outboxID {
+                markingOpened = Task { await self.markOpened(outboxID) }
             }
+            return
         }
+        // A background action finishes its request before iOS can suspend the app.
+        if let outboxID = payload.outboxID { await markOpened(outboxID) }
         switch action {
-        case UNNotificationDefaultActionIdentifier:
-            break
         case Self.reply:
             await sendReply(reply, in: payload)
         case Self.markRead:
@@ -228,6 +230,14 @@ final class PushNotificationService {
             openDirections(payload)
         default:
             deliver(payload.routeURL())
+        }
+    }
+
+    private func markOpened(_ outboxID: Int64) async {
+        do {
+            try await repository.markOpened(outboxID)
+        } catch {
+            logger.error("Couldn't mark notification opened: \(error.localizedDescription, privacy: .public)")
         }
     }
 

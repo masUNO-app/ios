@@ -145,17 +145,6 @@ struct GameFormSheet: View {
 
                 if viewModel.usesVirtual {
                     virtualCard
-
-                    FieldBox(
-                        "Party code or Discord (optional)", text: $viewModel.joinInfo, prompt: Text("e.g. Party code 7XK2, Discord hana#1"),
-                        error: viewModel.joinInfoError, hint: "Only players who join see this.", isFocused: focus == .joinInfo
-                    ) { field in
-                        field
-                            .focused($focus, equals: .joinInfo)
-                            .accessibilityFocused($errorFocus, equals: .joinInfo)
-                            .autocorrectionDisabled()
-                            .accessibilityIdentifier("join-info-field")
-                    }
                 } else {
                     locationCard
 
@@ -167,6 +156,20 @@ struct GameFormSheet: View {
                             .focused($focus, equals: .meetUp)
                             .accessibilityFocused($errorFocus, equals: .meetUp)
                     }
+                }
+
+                // Online and in person: a Discord or WhatsApp invite opens from the plan (1.1.1).
+                FieldBox(
+                    "Group chat link or party code (optional)", text: $viewModel.joinInfo,
+                    prompt: Text("e.g. discord.gg/abc123 or party code 7XK2"),
+                    error: viewModel.joinInfoError, hint: "Only players who join see this.", isFocused: focus == .joinInfo
+                ) { field in
+                    field
+                        .focused($focus, equals: .joinInfo)
+                        .accessibilityFocused($errorFocus, equals: .joinInfo)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .accessibilityIdentifier("join-info-field")
                 }
 
                 playersCard

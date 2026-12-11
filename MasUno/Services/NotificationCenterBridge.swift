@@ -55,26 +55,30 @@ nonisolated final class NotificationCenterBridge: NSObject, UIApplicationDelegat
         }
     }
 
+    // The completion-handler forms, not the async ones. With the async forms UIKit's completion runs
+    // on whatever thread the method finished on (after the "opened" request, a background one),
+    // and opening the app from a notification crashed. `finishOnMain` hands it back on the main
+    // thread. Marking the class `@MainActor` instead traps on iOS's own queue check.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
         let payload = NotificationPayload(userInfo: notification.request.content.userInfo)
         let service = serviceBox.current()
-        return await MainActor.run {
-            service?.presentationOptions(for: payload) ?? [.banner, .sound, .list]
-        }
+        finishOnMain({ service?.presentationOptions(for: payload) ?? [.banner, .sound, .list] }, completion: completionHandler)
     }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let action = response.actionIdentifier
         let payload = NotificationPayload(userInfo: response.notification.request.content.userInfo)
         let reply = (response as? UNTextInputNotificationResponse)?.userText
         let tap = PendingTap(action: action, payload: payload, reply: reply)
-        await perform(tap)
+        finishOnMain({ await self.perform(tap) }, completion: completionHandler)
     }
 
     /// A background launch has not restored the session yet. A foreground tap already has one.
@@ -93,6 +97,32 @@ nonisolated final class NotificationCenterBridge: NSObject, UIApplicationDelegat
         ) { service, tap in
             await service.handle(action: tap.action, payload: tap.payload, reply: tap.reply)
         }
+    }
+}
+
+/// Runs `work` on the main actor, then calls a UIKit completion handler with its result there, once.
+/// UIKit calls the notification delegate on its own queue and expects its completion on the main
+/// thread.
+nonisolated func finishOnMain<Value: Sendable>(
+    _ work: @escaping @MainActor @Sendable () async -> Value,
+    completion: @escaping (Value) -> Void
+) {
+    let done = MainThreadCompletion(completion)
+    Task { @MainActor in
+        done(await work())
+    }
+}
+
+/// Carries a completion handler that isn't `Sendable` to the main actor, where it's called.
+nonisolated final class MainThreadCompletion<Value>: @unchecked Sendable {
+    private let completion: (Value) -> Void
+
+    init(_ completion: @escaping (Value) -> Void) {
+        self.completion = completion
+    }
+
+    @MainActor func callAsFunction(_ value: Value) {
+        completion(value)
     }
 }
 

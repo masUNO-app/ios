@@ -234,10 +234,11 @@ final class GameFormViewModel {
         showsErrors && !usesVirtual && !TextFilter.isFriendly(meetUpSpot) ? TextFilter.message : nil
     }
 
-    /// The server refuses links here, as everywhere; a Discord invite pasted with https:// is the usual one.
+    /// The server refuses links here, as everywhere, except a Discord or WhatsApp invite, which is
+    /// saved without its https:// (`JoinLink`).
     var joinInfoError: String? {
-        guard showsErrors, usesVirtual else { return nil }
-        if TextFilter.hasLink(joinInfo) { return TextFilter.linkMessage }
+        guard showsErrors else { return nil }
+        if TextFilter.hasLink(JoinLink.normalized(joinInfo)) { return TextFilter.linkMessage }
         return TextFilter.isFriendly(joinInfo) ? nil : TextFilter.message
     }
 
@@ -288,8 +289,8 @@ final class GameFormViewModel {
     private var isValid: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty && (usesVirtual || place != nil)
             && (start > .now || editing?.startsAt == start)
-            && [name, usesVirtual ? "" : meetUpSpot, usesVirtual ? joinInfo : "", notes].allSatisfy(TextFilter.isFriendly)
-            && !(usesVirtual && TextFilter.hasLink(joinInfo))
+            && [name, usesVirtual ? "" : meetUpSpot, joinInfo, notes].allSatisfy(TextFilter.isFriendly)
+            && !TextFilter.hasLink(JoinLink.normalized(joinInfo))
             && (!usesRotation || players >= rotation.minimumPlayers)
     }
 
@@ -305,7 +306,7 @@ final class GameFormViewModel {
         guard isValid, let place = usesVirtual ? Place.virtual(at: campusCenter) : place else { return false }
         let meetPoint = usesVirtual ? "" : meetUpSpot.trimmingCharacters(in: .whitespaces)
         let notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        let joinInfo = usesVirtual ? joinInfo.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let joinInfo = JoinLink.normalized(joinInfo).trimmingCharacters(in: .whitespacesAndNewlines)
         let draft = GameDraft(
             activity: sport,
             title: name.trimmingCharacters(in: .whitespaces),
@@ -326,7 +327,7 @@ final class GameFormViewModel {
             if let editing {
                 try await store.updateGame(id: editing.id, draft)
                 // Only a change, so an edit that doesn't touch them doesn't tell everyone.
-                if usesVirtual, (joinInfo.isEmpty ? nil : joinInfo) != savedJoinInfo {
+                if (joinInfo.isEmpty ? nil : joinInfo) != savedJoinInfo {
                     try await store.setJoinInfo(editing.id, to: joinInfo.isEmpty ? nil : joinInfo)
                 }
             } else {
@@ -340,9 +341,9 @@ final class GameFormViewModel {
         }
     }
 
-    /// An edit of an online plan starts from its join details. Leaves anything already typed.
+    /// An edit starts from the plan's join details. Leaves anything already typed.
     func loadJoinInfo(from store: GameStore) async {
-        guard let editing, editing.place.isVirtual else { return }
+        guard let editing else { return }
         await store.loadJoinInfo(editing.id)
         let saved = store.joinInfoByGame[editing.id]
         savedJoinInfo = saved
