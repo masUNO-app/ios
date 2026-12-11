@@ -102,8 +102,8 @@ docs/              # Spec, API contract, QA script, submission notes
   (`discord.gg/abc123`) and the plan opens it (`JoinLink`). Any other link is still refused.
 - **Notification taps:** `NotificationCenterBridge` uses the delegate's completion-handler methods and calls them on
   the main thread (`finishOnMain`). The async forms crashed opening the app from a notification.
-- **Map switch:** the real map and the Online view both stay loaded once shown, and the map-mode button only
-  fades between them (`MapLayer`). Rebuilding the real map on every switch made the bottom bar's glass ripple.
+- **Map switch:** the real map stays loaded under the Online view, which fades in and out on top (`MapLayer`).
+  Rebuilding the real map on every switch made the bottom bar's glass ripple.
 - **Guests** see the map and plans without names. Joining, saving, hosting and Who's going ask for an account.
 - **Language:** Spanish when the device is in Spanish, English otherwise. Settings › Language overrides it. Strings
   live in `MasUno/Localizable.xcstrings`. Build copy outside `Text` with `String.app("…")` so the override applies.
