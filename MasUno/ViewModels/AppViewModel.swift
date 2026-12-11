@@ -456,8 +456,8 @@ final class AppViewModel {
     /// Jump straight to a screen for design review, e.g. launch with `-screen me`. Options:
     /// map (the map on fixtures, as any value not listed here), me, invites (Me with the Invites sheet open), me-hosting, me-past, me-empty, me-cancelled, me-leave, repost, profile, settings, sign-out, delete-account,
     /// add, add-filled, add-campus-only, form-error, edit, cancel-game, play-again, picker, gallery, detail-* (detail-campus-only: a plan kept to another school),
-    /// join, spot-alert, who, who-beta (a game with two beta testers), block, report, report-sent, invite, invite-code (with its QR code shown), leave, blocked, calendar, chat, chat-host, chat-rules,
-    /// chat-new, chat-long, meetup, saved, filter, filter-campus, search, all-games (VoiceOver's List games sheet), location, popup,
+    /// join, spot-alert, who, who-social (who's active, and tags), who-beta (a game with two beta testers), block, report, report-sent, invite, invite-code (with its QR code shown), leave, blocked, calendar, chat, chat-host, chat-rules,
+    /// chat-social (1.2: tags, reactions, a GIF and receipts), chat-gifs (the GIF picker over it), chat-new, chat-long, meetup, saved, filter, filter-campus, search, all-games (VoiceOver's List games sheet), location, popup,
     /// popup-saved, guest, guest-popup, guest-detail, guest-prompt (popup, guest-popup, filter, search, all-games
     /// and location are handled by the map).
     func openDebugScreen(store: GameStore, mock: MockBackend) async {
@@ -482,6 +482,11 @@ final class AppViewModel {
         case "edit": presentGameForm(editing: IDs.hosting)
         case "gallery": path = [.gallery]
         case "chat", "chat-mention": path = [.chat(IDs.going)]
+        case "chat-social", "chat-gifs", "who-social":
+            // 1.2: flair, reactions, a GIF, read receipts and who's active.
+            mock.showChatSocial()
+            await store.load()
+            path = screen == "who-social" ? [.game(IDs.going)] : [.chat(IDs.going)]
         case "push-chat", "push-game":
             await push?.handle(
                 action: UNNotificationDefaultActionIdentifier,

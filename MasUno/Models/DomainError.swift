@@ -11,7 +11,9 @@ nonisolated enum DomainError: Error, Hashable, Sendable {
     case invalidTime, invalidText, invalidInput
     case notAuthenticated, suspended, pendingApproval
     // Raised by the chat RPCs.
-    case chatRulesRequired, chatDisabled, rateLimited
+    case chatRulesRequired, chatDisabled, gifsDisabled, rateLimited
+    // Raised by `set_flair` (1.2).
+    case flairReserved
     // Returned by `redeem_invite` (1.0, N37).
     case invalidInvite
     // Raised by `give_props` (1.0).
@@ -51,6 +53,8 @@ nonisolated enum DomainError: Error, Hashable, Sendable {
         case "pending_approval": .pendingApproval
         case "chat_rules_required": .chatRulesRequired
         case "chat_disabled": .chatDisabled
+        case "gifs_disabled": .gifsDisabled
+        case "flair_reserved": .flairReserved
         case "rate_limited": .rateLimited
         case "invalid_invite": .invalidInvite
         case "props_closed": .propsClosed
@@ -80,6 +84,8 @@ nonisolated enum DomainError: Error, Hashable, Sendable {
         case .pendingApproval: String.app("Your account is still waiting for approval.")
         case .chatRulesRequired: String.app("Agree to the chat rules to send messages.")
         case .chatDisabled: String.app("Messages are off right now. Try again later.")
+        case .gifsDisabled: String.app("GIFs are off right now. Try again later.")
+        case .flairReserved: String.app("That tag could pass for a host or the masUNO team. Try another.")
         case .rateLimited: String.app("You're sending messages too fast. Wait a minute.")
         case .invalidInvite: String.app("That invite code doesn't work. Check it and try again.")
         case .propsClosed: String.app("Props for this plan are closed.")

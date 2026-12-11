@@ -10,6 +10,8 @@ struct AppConfig: Hashable {
     /// Whether group chat takes messages. Off, or missing on a server without chat, the chat is
     /// read-only with no composer (SPEC N14).
     var chatEnabled = false
+    /// Whether chats can send GIFs (1.2). Missing on a server from before them, so off.
+    var gifsEnabled = false
 
     /// Used until the real values load, and if they can't.
     static let fallback = AppConfig(

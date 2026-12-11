@@ -72,6 +72,8 @@ final class GameStore {
     /// identities when this changes; incoming blocker IDs are deliberately never disclosed.
     private(set) var privacyRevision = 0
     private var activityByGame: [UUID: [GameActivityEntry]] = [:]
+    /// Who shares when they read each chat and were last active (1.2), as last read.
+    private var membersByGame: [UUID: [UUID: ChatMember]] = [:]
     /// Games whose fetch came back `not_found`, so Event detail can say so.
     private var missingIDs: Set<UUID> = []
     private var savedIDs: Set<UUID> = []
@@ -120,6 +122,8 @@ final class GameStore {
 
     /// `app_config.chat_enabled`, set at launch. Off, group chat is the read-only hub (SPEC N14).
     var isChatEnabled = false
+    /// `app_config.gifs_enabled`, set at launch. Off, chats show GIFs already sent but can't send one.
+    var areGIFsEnabled = false
 
     /// Messaging for the chat screen, which keeps its own timeline (`ChatViewModel`).
     @ObservationIgnored let chat: any ChatRepository
@@ -532,6 +536,7 @@ final class GameStore {
         attendeeDates = [:]
         dirtyAttendees.formUnion(attendeesByGame.keys)
         activityByGame = activityByGame.mapValues { _ in [] }
+        membersByGame = [:]
         unreadByGame = [:]
         attendeeRevision += 1
     }
@@ -1441,6 +1446,83 @@ final class GameStore {
         }
     }
 
+    /// Sets the tag beside your name everywhere, or removes it with nil (1.2).
+    func setFlair(_ flair: String?) async throws {
+        try requireAccount()
+        let context = sessionID
+        profileWriteGeneration += 1
+        let version = profileWriteGeneration
+        do {
+            let saved = try await profiles.setFlair(flair)
+            guard context == sessionID, version == profileWriteGeneration else { throw CancellationError() }
+            profile?.flair = saved
+            guard let me = profile?.id else { return }
+            for (id, people) in attendeesByGame {
+                for index in people.indices where people[index].id == me { attendeesByGame[id]?[index].person.flair = saved }
+            }
+        } catch {
+            guard context == sessionID, !OperationCancellation.isCancellation(error) else { throw CancellationError() }
+            throw noteThrown(error)
+        }
+    }
+
+    // MARK: Read receipts and last active (1.2)
+
+    /// The server has 1.2's reactions, tags and receipts.
+    var hasChatSocial: Bool { profile?.sharesActivity != nil }
+
+    /// Someone in a chat you share, if they share their activity and you share yours.
+    func member(_ person: UUID, of id: UUID) -> ChatMember? {
+        guard profile?.sharesActivity == true, !isBlocked(person) else { return nil }
+        return membersByGame[id]?[person]
+    }
+
+    /// The others in a chat who share their activity. Empty while your own switch is off.
+    func members(of id: UUID) -> [ChatMember] {
+        (membersByGame[id] ?? [:]).keys.compactMap { member($0, of: id) }
+    }
+
+    /// Quiet: without them, the chat just shows no receipts or dots.
+    func loadMembers(_ id: UUID) async {
+        guard !isGuest, profile?.sharesActivity == true, cache[id]?.isGoing == true else {
+            membersByGame[id] = nil
+            return
+        }
+        let context = sessionID
+        let revision = privacyRevision
+        guard let fetched = try? await chat.fetchMembers(gameID: id),
+              context == sessionID, revision == privacyRevision, !Task.isCancelled, profile?.sharesActivity == true else { return }
+        membersByGame[id] = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
+    }
+
+    /// "Read receipts and last active" in Settings: shows right away and goes back if the server
+    /// says no. Off hides yours from others and theirs from you.
+    func setActivitySharing(_ on: Bool) async {
+        guard !isGuest, let previous = profile?.sharesActivity, previous != on else { return }
+        let context = sessionID
+        profileWriteGeneration += 1
+        let version = profileWriteGeneration
+        profile?.sharesActivity = on
+        if !on { membersByGame = [:] }
+        do {
+            let saved = try await profiles.setActivitySharing(on)
+            guard context == sessionID, version == profileWriteGeneration else { return }
+            profile?.sharesActivity = saved
+        } catch {
+            guard context == sessionID, version == profileWriteGeneration else { return }
+            profile?.sharesActivity = previous
+            if !OperationCancellation.isCancellation(error) { fail(domainError(error)) }
+        }
+    }
+
+    /// Tells the server you have the app open, about once a minute while you do.
+    func heartbeat() async {
+        while !Task.isCancelled, !isGuest, profile?.sharesActivity == true {
+            try? await profiles.touchPresence()
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+        }
+    }
+
     // MARK: Safety
 
     /// Throws so the sheet can stay open and offer a retry.
@@ -1746,6 +1828,7 @@ final class GameStore {
         joinInfoByGame = [:]
         attendeeCounts = [:]
         activityByGame = [:]
+        membersByGame = [:]
         missingIDs = []
         savedIDs = []
         spotAlertIDs = []

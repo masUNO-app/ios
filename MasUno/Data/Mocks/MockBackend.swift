@@ -34,6 +34,13 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
     var joinLockedUntil: Date?
     /// `app_config.chat_enabled`. Off, `sendMessage` answers `chat_disabled`.
     var chatEnabled = true
+    /// `app_config.gifs_enabled`.
+    var gifsEnabled = true
+    /// Others' activity (`private.presence` and `chat_reads`), for people who share it.
+    private var activityByPerson: [UUID: Date] = [:]
+    private var readsByGame: [UUID: [UUID: Date]] = [:]
+    /// How often this phone has said it's open.
+    private(set) var presenceTouches = 0
     /// On unless `-esports NO`: esports games in `activities`, and round nights in the fixtures.
     let esportsEnabled: Bool
 
@@ -187,6 +194,48 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         messages[gameID, default: []].append(message)
         announce(.message, in: gameID)
         return message
+    }
+
+    /// Someone else reacts from their own phone, or takes it back with nil.
+    func receiveReaction(_ emoji: String?, from person: PersonSummary, to messageID: UUID, in gameID: UUID) {
+        setReaction(emoji, from: person, on: messageID, in: gameID)
+    }
+
+    /// Someone else opens the chat on their own phone, sharing their activity.
+    func receiveRead(by person: PersonSummary, in gameID: UUID) {
+        activityByPerson[person.id] = now
+        readsByGame[gameID, default: [:]][person.id] = now
+        announce(.read, in: gameID)
+    }
+
+    /// `-screen chat-social`: everything 1.2 adds to a chat, on the fixtures' volleyball plan.
+    func showChatSocial() {
+        let gameID = MockFixtures.GameID.going
+        profile?.flair = MockFixtures.spanishShot("Setter", "Colocador")
+        let flairs = [MockFixtures.sam.id: MockFixtures.spanishShot("Net captain 🏐", "Capi de la red 🏐"),
+                      MockFixtures.maya.id: MockFixtures.spanishShot("Always early", "Siempre puntual")]
+        for index in (attendees[gameID] ?? []).indices {
+            attendees[gameID]![index].person.flair = flairs[attendees[gameID]![index].id]
+        }
+        let gif = ChatGIF(id: "mockbounce", width: 200, height: 150)
+        messages[gameID]?.append(ChatMessage(
+            id: UUID(), gameID: gameID, sender: MockFixtures.maya, body: "GIF · Bouncing ball", clientID: UUID(),
+            createdAt: now.addingTimeInterval(-38 * 60), gif: gif
+        ))
+        for index in (messages[gameID] ?? []).indices {
+            messages[gameID]![index].sender.flair = flairs[messages[gameID]![index].sender.id]
+        }
+        if let first = messages[gameID]?.first?.id {
+            setReaction("👍", from: MockFixtures.maya, on: first, in: gameID)
+            setReaction("🔥", from: MockFixtures.nina, on: first, in: gameID)
+            setReaction("👍", from: me, on: first, in: gameID)
+        }
+        if let mine = messages[gameID]?.last(where: { $0.sender.id == me.id })?.id {
+            setReaction("❤️", from: MockFixtures.sam, on: mine, in: gameID)
+        }
+        receiveRead(by: MockFixtures.maya, in: gameID)
+        receiveRead(by: MockFixtures.sam, in: gameID)
+        activityByPerson[MockFixtures.nina.id] = now.addingTimeInterval(-25 * 60)
     }
 
     /// The account hasn't agreed to "Before you chat" yet.
@@ -914,6 +963,40 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         return updated
     }
 
+    /// The same checks as `set_flair`, with a shorter list of reserved words.
+    func setFlair(_ flair: String?) async throws -> String? {
+        try await beginWrite()
+        let flair = flair.flatMap(Flair.tidy)
+        if let flair {
+            guard flair.unicodeScalars.count <= Flair.limit, !TextFilter.hasLink(flair), TextFilter.isFriendly(flair) else {
+                throw DomainError.invalidText
+            }
+            let folded = flair.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            let words = folded.split { !$0.isLetter }.map(String.init)
+            guard !folded.contains("masuno"), !words.contains(where: ["admin", "mod", "staff", "host", "anfitrion"].contains) else {
+                throw DomainError.flairReserved
+            }
+        }
+        profile?.flair = flair
+        for gameID in attendees.keys {
+            for index in attendees[gameID]!.indices where attendees[gameID]![index].id == me.id {
+                attendees[gameID]![index].person.flair = flair
+            }
+        }
+        return flair
+    }
+
+    func setActivitySharing(_ on: Bool) async throws -> Bool {
+        try await beginWrite()
+        profile?.sharesActivity = on
+        return on
+    }
+
+    func touchPresence() async throws {
+        try await beginWrite()
+        presenceTouches += 1
+    }
+
     /// Codes belong to members, so there are none until the profile is saved.
     func fetchInvites() async throws -> [Invite] {
         try await beginWrite()
@@ -994,24 +1077,91 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         let game = try visibleGame(gameID)
         guard game.myRole != nil else { throw DomainError.notAllowed }
         if let sent = messages[gameID]?.first(where: { $0.sender.id == me.id && $0.clientID == clientID }) { return sent }
-        guard chatEnabled else { throw DomainError.chatDisabled }
-        if game.isCancelled { throw DomainError.cancelled }
-        guard now < game.endsAt.addingTimeInterval(ChatMessage.closesAfterEnd) else { throw DomainError.ended }
-        guard profile?.chatRulesAcceptedAt != nil else { throw DomainError.chatRulesRequired }
+        try checkChatIsOpen(game)
         let text = body.trimmingCharacters(in: .whitespaces)
         guard (1...ChatMessage.bodyLimit).contains(text.count), !TextFilter.hasLink(text), TextFilter.isFriendly(text) else {
             throw DomainError.invalidText
         }
-        let lastMinute = messages.values.joined().filter { $0.sender.id == me.id && $0.createdAt > now.addingTimeInterval(-60) }
-        guard lastMinute.count < 20 else { throw DomainError.rateLimited }
-
-        let message = ChatMessage(
+        try checkRate()
+        return post(ChatMessage(
             id: UUID(), gameID: gameID, sender: me, body: text, clientID: clientID, createdAt: now,
             mentions: keptMentions(mentions, in: gameID, body: text)
-        )
-        messages[gameID, default: []].append(message)
-        announce(.message, in: gameID)
+        ))
+    }
+
+    func sendGIF(gameID: UUID, gif: ChatGIF, clientID: UUID) async throws -> ChatMessage {
+        try await beginWrite()
+        let game = try visibleGame(gameID)
+        guard game.myRole != nil else { throw DomainError.notAllowed }
+        if let sent = messages[gameID]?.first(where: { $0.sender.id == me.id && $0.clientID == clientID }) { return sent }
+        try checkChatIsOpen(game)
+        guard gifsEnabled else { throw DomainError.gifsDisabled }
+        guard ChatGIF.isValid(id: gif.id), (1...9999).contains(gif.width), (1...9999).contains(gif.height) else {
+            throw DomainError.invalidInput
+        }
+        try checkRate()
+        return post(ChatMessage(
+            id: UUID(), gameID: gameID, sender: me, body: TextFilter.isFriendly(gif.caption) ? gif.caption : "GIF",
+            clientID: clientID, createdAt: now, gif: ChatGIF(id: gif.id, width: gif.width, height: gif.height)
+        ))
+    }
+
+    /// As `send_message` and `react` check, in the same order.
+    private func checkChatIsOpen(_ game: Game) throws {
+        guard chatEnabled else { throw DomainError.chatDisabled }
+        if game.isCancelled { throw DomainError.cancelled }
+        guard now < game.endsAt.addingTimeInterval(ChatMessage.closesAfterEnd) else { throw DomainError.ended }
+        guard profile?.chatRulesAcceptedAt != nil else { throw DomainError.chatRulesRequired }
+    }
+
+    private func checkRate() throws {
+        let lastMinute = messages.values.joined().filter { $0.sender.id == me.id && $0.createdAt > now.addingTimeInterval(-60) }
+        guard lastMinute.count < 20 else { throw DomainError.rateLimited }
+    }
+
+    private func post(_ message: ChatMessage) -> ChatMessage {
+        messages[message.gameID, default: []].append(message)
+        announce(.message, in: message.gameID)
+        return withFlair(message)
+    }
+
+    func fetchMessages(gameID: UUID, ids: [UUID]) async throws -> [ChatMessage] {
+        try await begin()
+        return readableMessages(gameID).filter { ids.contains($0.id) }
+    }
+
+    func react(to messageID: UUID, with emoji: String?) async throws -> ChatMessage {
+        try await beginWrite()
+        guard let gameID = messages.first(where: { $0.value.contains { $0.id == messageID } })?.key,
+              readableMessages(gameID).contains(where: { $0.id == messageID }) else { throw DomainError.notFound }
+        if let emoji {
+            guard ChatReaction.choices.contains(emoji) else { throw DomainError.invalidInput }
+            try checkChatIsOpen(visibleGame(gameID))
+        }
+        setReaction(emoji, from: me, on: messageID, in: gameID)
+        guard let message = readableMessages(gameID).first(where: { $0.id == messageID }) else { throw DomainError.notFound }
         return message
+    }
+
+    private func setReaction(_ emoji: String?, from person: PersonSummary, on messageID: UUID, in gameID: UUID) {
+        guard let index = messages[gameID]?.firstIndex(where: { $0.id == messageID }) else { return }
+        var reactions = messages[gameID]![index].reactions
+        let old = reactions.first { $0.id == person.id }?.emoji
+        guard old != emoji else { return }
+        reactions.removeAll { $0.id == person.id }
+        if let emoji { reactions.append(ChatReaction(person: person, emoji: emoji)) }
+        messages[gameID]![index].reactions = reactions
+        announce(.reaction(messageID), in: gameID)
+    }
+
+    func fetchMembers(gameID: UUID) async throws -> [ChatMember] {
+        try await begin()
+        guard profile?.sharesActivity == true, isMember(of: gameID) else { return [] }
+        return (attendees[gameID] ?? []).filter { $0.id != me.id && !hasBlock(with: $0.id) }.compactMap { attendee in
+            activityByPerson[attendee.id].map {
+                ChatMember(id: attendee.id, readAt: readsByGame[gameID]?[attendee.id], lastActiveAt: $0)
+            }
+        }
     }
 
     /// As `send_message` keeps them: members other than you, outside a block, named in the text,
@@ -1086,6 +1236,7 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         try await begin()
         var config = AppConfig.fallback
         config.chatEnabled = chatEnabled
+        config.gifsEnabled = gifsEnabled
         return config
     }
 
@@ -1198,7 +1349,21 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
     /// What RLS lets you read: chats of games you're in, hiding both directions of a block.
     private func readableMessages(_ gameID: UUID) -> [ChatMessage] {
         guard isMember(of: gameID), games.contains(where: { $0.id == gameID && !hasBlock(with: $0.host.id) }) else { return [] }
-        return (messages[gameID] ?? []).filter { !hasBlock(with: $0.sender.id) }.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+        return (messages[gameID] ?? []).filter { !hasBlock(with: $0.sender.id) }
+            .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+            .map { message in
+                var message = message
+                message.reactions.removeAll { hasBlock(with: $0.id) }
+                return withFlair(message)
+            }
+    }
+
+    /// `game_messages` joins the sender's profile, so your new flair shows on your old messages too.
+    private func withFlair(_ message: ChatMessage) -> ChatMessage {
+        guard message.sender.id == me.id else { return message }
+        var message = message
+        message.sender.flair = profile?.flair
+        return message
     }
 
     private func announce(_ update: ChatUpdate, in gameID: UUID) {
@@ -1252,7 +1417,8 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         return Profile(
             id: me.id, firstName: first, lastName: last, gradYear: input.gradYear,
             university: profile?.university ?? signInCampus, interests: input.interests,
-            chatRulesAcceptedAt: profile?.chatRulesAcceptedAt, isBetaTester: profile?.isBetaTester ?? false
+            chatRulesAcceptedAt: profile?.chatRulesAcceptedAt, isBetaTester: profile?.isBetaTester ?? false,
+            flair: profile?.flair, sharesActivity: profile?.sharesActivity ?? true
         )
     }
 

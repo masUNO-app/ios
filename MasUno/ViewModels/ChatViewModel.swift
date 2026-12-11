@@ -15,6 +15,8 @@ final class ChatViewModel {
         var error: DomainError?
         /// Who it mentions, sent again on a retry.
         var mentions: [UUID] = []
+        /// Set for a GIF; `body` is its caption.
+        var gif: ChatGIF?
     }
 
     enum Row: Identifiable, Hashable {
@@ -85,6 +87,13 @@ final class ChatViewModel {
     @ObservationIgnored private var updateRefresh: Task<Void, Never>?
     @ObservationIgnored private var needsMessages = false
     @ObservationIgnored private var needsActivity = false
+    @ObservationIgnored private var needsMembers = false
+    /// Messages whose reactions changed.
+    @ObservationIgnored private var needsReactions: Set<UUID> = []
+    /// Your reactions on their way to the server, shown in place of what it last said. Nil takes
+    /// yours back.
+    private var reactionEdits: [UUID: String?] = [:]
+    @ObservationIgnored private var reactionTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var sendTasks: [UUID: (id: UUID, task: Task<ChatMessage, any Error>)] = [:]
 
     /// Each waiter owns its cancellation. Only the last departing waiter cancels the shared read.
@@ -200,14 +209,15 @@ final class ChatViewModel {
                 isConnected = false
                 updateRefresh?.cancel()
                 updateRefresh = nil
-                needsMessages = false
-                needsActivity = false
+                clearNeeds()
             }
         }
         if store.isChatEnabled {
             if hasLoaded { await fetchNew(in: store) } else { await reload(in: store) }
         }
+        await store.loadMembers(gameID)
         var failures = 0
+        var hasConnected = false
         while !Task.isCancelled, isCurrent(session, in: store), opening == operation {
             isConnected = false
             for await update in store.chat.updates(gameID: gameID) {
@@ -218,13 +228,20 @@ final class ChatViewModel {
                     failures = 0
                     if store.isChatEnabled { await fetchNew(in: store) }
                     await store.loadActivity(gameID)
+                    // Reactions and receipts missed while the channel was down.
+                    if hasConnected {
+                        if store.isChatEnabled { await refreshReactions(in: store) }
+                        await store.loadMembers(gameID)
+                    }
+                    hasConnected = true
                 case .disconnected:
                     isConnected = false
-                case .message:
-                    enqueueUpdate(activity: false, in: store, session: session, operation: operation)
-                case .activity:
-                    enqueueUpdate(activity: true, in: store, session: session, operation: operation)
+                case .message: needsMessages = true
+                case .activity: needsActivity = true
+                case .reaction(let id): needsReactions.insert(id)
+                case .read: needsMembers = true
                 }
+                refreshWhatChanged(in: store, session: session, operation: operation)
             }
             isConnected = false
             guard !Task.isCancelled, isCurrent(session, in: store), opening == operation else { return }
@@ -239,21 +256,22 @@ final class ChatViewModel {
 
     /// Consume a burst while its reads run, retaining a follow-up invalidation rather than
     /// fetching once per buffered broadcast. Neither message nor activity demand can be lost.
-    private func enqueueUpdate(activity: Bool, in store: GameStore, session: Context, operation: UUID) {
-        needsMessages = needsMessages || !activity
-        needsActivity = needsActivity || activity
-        guard updateRefresh == nil else { return }
+    private func refreshWhatChanged(in store: GameStore, session: Context, operation: UUID) {
+        guard hasNeeds, updateRefresh == nil else { return }
         updateRefresh = Task { [weak self] in
             guard let self else { return }
             defer { if opening == operation { updateRefresh = nil } }
             while !Task.isCancelled, isCurrent(session, in: store), opening == operation,
-                  needsMessages || needsActivity {
+                  hasNeeds {
                 do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
                 let messages = needsMessages
                 let activity = needsActivity
-                needsMessages = false
-                needsActivity = false
+                let reactions = needsReactions
+                let members = needsMembers || activity
+                clearNeeds()
                 if messages, store.isChatEnabled { await fetchNew(in: store) }
+                if !reactions.isEmpty, store.isChatEnabled { await refreshReactions(to: reactions, in: store) }
+                if members { await store.loadMembers(gameID) }
                 if activity {
                     async let rows: Void = store.loadActivity(gameID)
                     async let attendees: Void = store.loadAttendees(gameID)
@@ -262,6 +280,15 @@ final class ChatViewModel {
                 }
             }
         }
+    }
+
+    private var hasNeeds: Bool { needsMessages || needsActivity || needsMembers || !needsReactions.isEmpty }
+
+    private func clearNeeds() {
+        needsMessages = false
+        needsActivity = false
+        needsMembers = false
+        needsReactions = []
     }
 
     /// A slow healthy reconciliation, or a faster fallback when the live channel is unavailable.
@@ -274,8 +301,12 @@ final class ChatViewModel {
             do { try await Task.sleep(for: isConnected ? max(interval, Self.healthyPollInterval) : interval) }
             catch { return }
             guard !Task.isCancelled, isCurrent(session, in: store) else { return }
-            if store.isChatEnabled { await fetchNew(in: store) }
+            if store.isChatEnabled {
+                await fetchNew(in: store)
+                if !isConnected { await refreshReactions(in: store) }
+            }
             await store.loadActivity(gameID)
+            await store.loadMembers(gameID)
         }
     }
 
@@ -419,8 +450,10 @@ final class ChatViewModel {
         opening = UUID()
         updateRefresh?.cancel()
         updateRefresh = nil
-        needsMessages = false
-        needsActivity = false
+        clearNeeds()
+        for task in reactionTasks.values { task.cancel() }
+        reactionTasks = [:]
+        reactionEdits = [:]
         latestRead?.reads.cancelAll()
         incrementalRead?.reads.cancelAll()
         latestRead?.task.cancel()
@@ -493,7 +526,105 @@ final class ChatViewModel {
         if incrementalRead?.id == flight.id { incrementalRead = nil }
     }
 
+    // MARK: Reactions (1.2)
+
+    /// A message's reactions, with yours as you last set it, and without people you blocked.
+    func reactions(to message: ChatMessage, in store: GameStore) -> [ChatReaction] {
+        var reactions = message.reactions.filter { !store.isBlocked($0.id) }
+        guard let edit = reactionEdits[message.id], let me = store.profile?.summary else { return reactions }
+        if let emoji = edit {
+            if let index = reactions.firstIndex(where: { $0.id == me.id }) {
+                reactions[index].emoji = emoji
+            } else {
+                reactions.append(ChatReaction(person: me, emoji: emoji))
+            }
+        } else {
+            reactions.removeAll { $0.id == me.id }
+        }
+        return reactions
+    }
+
+    func myReaction(to message: ChatMessage, in store: GameStore) -> String? {
+        reactions(to: message, in: store).first { $0.id == store.profile?.id }?.emoji
+    }
+
+    /// Reacts with `emoji`, or takes it back if it's already yours. It shows right away; taps while
+    /// one is being sent settle on the last.
+    func react(_ emoji: String, to message: ChatMessage, in store: GameStore) {
+        prepare(in: store)
+        guard hasAccess(in: store), authorizedContext == context else { return }
+        let wanted = myReaction(to: message, in: store) == emoji ? nil : emoji
+        reactionEdits[message.id] = .some(wanted)
+        guard reactionTasks[message.id] == nil else { return }
+        let session = currentContext(in: store)
+        let repository = store.chat
+        reactionTasks[message.id] = Task { [weak self] in
+            while let self, isCurrent(session, in: store), let edit = reactionEdits[message.id] {
+                do {
+                    let updated = try await repository.react(to: message.id, with: edit)
+                    guard isCurrent(session, in: store) else { return }
+                    merge([updated])
+                    if reactionEdits[message.id] == .some(edit) { reactionEdits[message.id] = nil }
+                } catch {
+                    guard isCurrent(session, in: store) else { return }
+                    reactionEdits[message.id] = nil
+                    let error = store.domainError(error)
+                    if error == .chatRulesRequired { asksForRules = true }
+                    else if !OperationCancellation.isCancellation(error) { store.notice = error.message }
+                }
+            }
+            self?.finishReacting(to: message.id, session: session, in: store)
+        }
+    }
+
+    private func finishReacting(to id: UUID, session: Context, in store: GameStore) {
+        if isCurrent(session, in: store) { reactionTasks[id] = nil }
+    }
+
+    /// Re-reads loaded messages for their reactions: these, or the newest page.
+    private func refreshReactions(to ids: Set<UUID>? = nil, in store: GameStore) async {
+        let loaded = messages.map(\.id)
+        let wanted = ids.map { ids in loaded.filter(ids.contains) } ?? Array(loaded.suffix(Self.pageSize))
+        guard !wanted.isEmpty, let session = context, isCurrent(session, in: store),
+              let fresh = try? await store.chat.fetchMessages(gameID: gameID, ids: Array(wanted.suffix(Self.pageSize))),
+              !Task.isCancelled, isCurrent(session, in: store) else { return }
+        // Only ones still on screen: a message taken away meanwhile isn't brought back.
+        let current = Set(messages.map(\.id))
+        merge(fresh.filter { current.contains($0.id) })
+    }
+
+    // MARK: Read receipts (1.2)
+
+    /// Your newest message that arrived: the one the receipt goes under.
+    func receiptMessage(in store: GameStore) -> ChatMessage? {
+        messages.last { $0.sender.id == store.profile?.id }
+    }
+
+    /// "Read by Maya", "Read by Maya and Sam", "Read by 4", "Read by everyone"; nil if nobody has.
+    /// `people` is who's going, host included.
+    static func receiptText(for message: ChatMessage, members: [ChatMember], people: [PersonSummary]) -> String? {
+        let others = people.filter { $0.id != message.sender.id }
+        let readerIDs = Set(members.filter { $0.hasRead(message) }.map(\.id))
+        let readers = others.filter { readerIDs.contains($0.id) }
+        switch readers.count {
+        case 0: return nil
+        case 1: return String.app("Read by \(readers[0].firstName)")
+        case others.count: return String.app("Read by everyone")
+        case 2: return String.app("Read by \(readers[0].firstName) and \(readers[1].firstName)")
+        default: return String.app("Read by \(readers.count)")
+        }
+    }
+
     // MARK: Sending
+
+    /// Sends a GIF, the same way as a message.
+    func send(_ gif: ChatGIF, in store: GameStore) {
+        prepare(in: store)
+        guard hasAccess(in: store), authorizedContext == context, let senderID = store.profile?.id else { return }
+        let message = Pending(id: UUID(), senderID: senderID, body: gif.caption, sentAt: .now, gif: gif)
+        pending.append(message)
+        Task { await deliver(message.id, in: store) }
+    }
 
     /// Shows the message right away, then sends it. The same checks as the server's text filter run
     /// first, so an obvious refusal never leaves the composer.
@@ -576,6 +707,7 @@ final class ChatViewModel {
             let repository = store.chat
             delivery = (UUID(), Task { [weak self, gameID] in
                 guard self?.isCurrent(session, in: store) == true else { throw CancellationError() }
+                if let gif = message.gif { return try await repository.sendGIF(gameID: gameID, gif: gif, clientID: id) }
                 return try await repository.sendMessage(gameID: gameID, body: message.body, clientID: id, mentions: message.mentions)
             })
             sendTasks[id] = delivery

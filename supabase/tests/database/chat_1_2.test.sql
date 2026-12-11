@@ -58,8 +58,8 @@ select is(public.set_flair(repeat('x', 20)), repeat('x', 20), '20 characters fit
 select throws_ok($$ select public.set_flair(repeat('x', 21)) $$, 'P0001', 'invalid_text', '21 don''t');
 select throws_ok($$ select public.set_flair('www.spam.com') $$, 'P0001', 'invalid_text', 'no links');
 select throws_ok($$ select public.set_flair('pinche') $$, 'P0001', 'invalid_text', 'no blocked words');
-select throws_ok($$ select public.set_flair('masUNO team') $$, 'P0001', 'invalid_text', 'no passing for masUNO');
-select throws_ok($$ select public.set_flair('Anfitrión') $$, 'P0001', 'invalid_text', 'or for a host, accents and all');
+select throws_ok($$ select public.set_flair('masUNO team') $$, 'P0001', 'flair_reserved', 'no passing for masUNO');
+select throws_ok($$ select public.set_flair('Anfitrión') $$, 'P0001', 'flair_reserved', 'or for a host, accents and all');
 select throws_ok($$ select public.set_flair(U&'abc\202Edef') $$, 'P0001', 'invalid_text', 'no direction-changing characters');
 select throws_ok($$ select public.set_flair(U&'abc\200Bdef') $$, 'P0001', 'invalid_text', 'no invisible ones');
 select lives_ok($$ select public.set_flair('Ghost 👨‍👩‍👧') $$, 'a word that only contains "host" and a joined emoji are fine');

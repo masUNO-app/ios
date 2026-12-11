@@ -53,6 +53,8 @@ targets:
         # From Config.xcconfig; read by SupabaseConfig. The anon key is public by design.
         SupabaseURL: $(SUPABASE_URL)
         SupabaseAnonKey: $(SUPABASE_ANON_KEY)
+        # GIFs in chat (1.2). Without a key the GIF button is hidden.
+        GiphyAPIKey: $(GIPHY_API_KEY)
         # masuno://game/<id> → Event detail. masuno://game/<id>/chat → group chat. masuno://map → the map.
         # masuno://auth-callback → school sign-in (SPEC §8.4).
         NSUserActivityTypes:
@@ -107,7 +109,7 @@ targets:
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
-        MARKETING_VERSION: "1.1.1"
+        MARKETING_VERSION: "1.2"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
@@ -151,7 +153,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         SUPPORTS_MACCATALYST: NO
-        MARKETING_VERSION: "1.1.1"
+        MARKETING_VERSION: "1.2"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
         SKIP_INSTALL: YES

@@ -9,8 +9,9 @@ alter table public.profiles add column flair text check (char_length(flair) betw
 grant select (flair) on public.profiles to authenticated;
 
 -- Sets the caller's flair; null or blank removes it. Runs of spaces and line breaks become one space.
--- Returns what was saved. Raises invalid_text for over 20 characters, anything clean_text refuses,
--- invisible or direction-changing characters, or a word that could pass for staff or a host.
+-- Returns what was saved. Raises invalid_text for over 20 characters, anything clean_text refuses, or
+-- invisible or direction-changing characters, and flair_reserved for a word that could pass for
+-- staff or a host.
 create function public.set_flair(p_flair text)
 returns text language plpgsql security definer set search_path = ''
 as $$
@@ -19,10 +20,12 @@ declare
     v_flair text := private.clean_text(regexp_replace(p_flair, '\s+', ' ', 'g'), 20);
 begin
     -- U+200D stays allowed: it joins emoji.
-    if v_flair ~ '[\u0001-\u001F\u007F-\u009F\u061C\u200B\u200C\u200E\u200F\u2028-\u202E\u2060-\u2069\uFEFF]'
-       or lower(extensions.unaccent(v_flair)) ~
-          '(masuno|\m(mas uno|admin|administrators?|administrador(es|a)?|mods?|moderators?|moderador(es|a)?|staff|hosts?|anfitrion(a|es)?|organi[sz]ers?|organizador(es|a)?|official|oficial(es)?|support|soporte)\M)' then
+    if v_flair ~ '[\u0001-\u001F\u007F-\u009F\u061C\u200B\u200C\u200E\u200F\u2028-\u202E\u2060-\u2069\uFEFF]' then
         raise exception 'invalid_text';
+    end if;
+    if lower(extensions.unaccent(v_flair)) ~
+          '(masuno|\m(mas uno|admin|administrators?|administrador(es|a)?|mods?|moderators?|moderador(es|a)?|staff|hosts?|anfitrion(a|es)?|organi[sz]ers?|organizador(es|a)?|official|oficial(es)?|support|soporte)\M)' then
+        raise exception 'flair_reserved';
     end if;
     update public.profiles set flair = v_flair, updated_at = now() where id = v_id;
     if not found then raise exception 'not_found'; end if;
