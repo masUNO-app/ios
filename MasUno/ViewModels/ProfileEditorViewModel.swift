@@ -9,6 +9,17 @@ final class ProfileEditorViewModel {
     // Only write back when over the limit (an unconditional write recurses in @Observable).
     var firstName: String { didSet { if firstName.count > ProfileInput.nameLimit { firstName = Self.limited(firstName) } } }
     var lastName: String { didSet { if lastName.count > ProfileInput.nameLimit { lastName = Self.limited(lastName) } } }
+    /// The tag beside your name (1.2).
+    var flair: String {
+        didSet {
+            if flair.unicodeScalars.count > Flair.limit { flair = Flair.limited(flair) }
+            if flair != oldValue { flairServerError = nil }
+        }
+    }
+    /// The server takes tags.
+    let editsFlair: Bool
+    private var savedFlair: String?
+    private var flairServerError: String?
     var classYear: Int
     var interests: Set<Activity>
     var showsErrors = false
@@ -20,6 +31,9 @@ final class ProfileEditorViewModel {
         lastName = profile.lastName
         classYear = profile.gradYear
         interests = Set(profile.interests)
+        flair = profile.flair ?? ""
+        savedFlair = profile.flair
+        editsFlair = profile.sharesActivity != nil
     }
 
     var classYears: [Int] { ProfileInput.classYears() }
@@ -41,6 +55,12 @@ final class ProfileEditorViewModel {
         }
     }
 
+    var flairError: String? {
+        if showsErrors, TextFilter.hasLink(flair) { return TextFilter.linkMessage }
+        if showsErrors, !TextFilter.isFriendly(flair) { return TextFilter.message }
+        return flairServerError
+    }
+
     var interestsError: String? {
         showsErrors && interests.isEmpty ? String.app("Pick at least one.") : nil
     }
@@ -49,6 +69,7 @@ final class ProfileEditorViewModel {
         switch field {
         case .firstName: nameError(firstName)
         case .lastName: nameError(lastName)
+        case .flair: flairError
         case .interests: interestsError
         }
     }
@@ -77,7 +98,8 @@ final class ProfileEditorViewModel {
         guard !isSaving else { return false }
         showsErrors = true
         saveError = nil
-        guard nameError(firstName) == nil, nameError(lastName) == nil, interestsError == nil else { return false }
+        flairServerError = nil
+        guard nameError(firstName) == nil, nameError(lastName) == nil, flairError == nil, interestsError == nil else { return false }
         isSaving = true
         defer { isSaving = false }
         let input = ProfileInput(
@@ -87,6 +109,17 @@ final class ProfileEditorViewModel {
             interests: interests.sorted { $0.sortOrder < $1.sortOrder },
             locale: LanguageSettings.shared.language
         )
+        if editsFlair, Flair.tidy(flair) != savedFlair {
+            do {
+                try await store.setFlair(Flair.tidy(flair))
+                savedFlair = Flair.tidy(flair)
+            } catch {
+                guard !OperationCancellation.isCancellation(error) else { return false }
+                let error = error as? DomainError ?? .offline
+                if error == .invalidText || error == .flairReserved { flairServerError = error.message } else { saveError = error.message }
+                return false
+            }
+        }
         do {
             try await store.updateProfile(input)
             return true

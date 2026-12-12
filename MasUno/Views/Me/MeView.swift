@@ -160,6 +160,12 @@ struct MeView: View {
                 Text(verbatim: viewModel.classLine(for: profile))
                     .font(.rounded(.footnote))
                     .foregroundStyle(Theme.ink)
+                if let flair = profile.flair {
+                    Text(verbatim: flair)
+                        .font(.rounded(.footnote, .bold))
+                        .foregroundStyle(Theme.ink)
+                        .accessibilityLabel(Text("Chat tag: \(flair)"))
+                }
                 // O4: "Tec verified" if staff turn out to share the student domain.
                 FlowLayout(spacing: 6) {
                     ProfileBadge("Verified student", systemImage: "checkmark.seal.fill")

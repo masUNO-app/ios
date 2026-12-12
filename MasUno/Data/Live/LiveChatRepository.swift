@@ -74,6 +74,45 @@ final class LiveChatRepository: ChatRepository {
         }
     }
 
+    func fetchMessages(gameID: UUID, ids: [UUID]) async throws -> [ChatMessage] {
+        guard !ids.isEmpty else { return [] }
+        return try await liveRequest {
+            let rows: [GameMessageRow] = try await client.from("game_messages").select()
+                .eq("event_id", value: gameID.uuidString)
+                .in("id", values: ids.map(\.uuidString))
+                .execute().value
+            return rows.map(\.message)
+        }
+    }
+
+    func react(to messageID: UUID, with emoji: String?) async throws -> ChatMessage {
+        try await liveRequest {
+            let rows: [GameMessageRow] = try await client
+                .rpc("react", params: ReactParams(messageID: messageID, emoji: emoji))
+                .execute().value
+            guard let row = rows.first else { throw DomainError.notFound }
+            return row.message
+        }
+    }
+
+    func sendGIF(gameID: UUID, gif: ChatGIF, clientID: UUID) async throws -> ChatMessage {
+        try await liveRequest {
+            let params = SendMessageParams(gameID: gameID, body: gif.caption, clientID: clientID, gif: gif)
+            let rows: [GameMessageRow] = try await client.rpc("send_message", params: params).execute().value
+            guard let row = rows.first else { throw DomainError.notFound }
+            return row.message
+        }
+    }
+
+    func fetchMembers(gameID: UUID) async throws -> [ChatMember] {
+        try await liveRequest {
+            let rows: [ChatMemberRow] = try await client
+                .rpc("chat_members", params: ChatGameParams(gameID: gameID))
+                .execute().value
+            return rows.map(\.member)
+        }
+    }
+
     func acceptChatRules() async throws {
         try await liveRequest {
             _ = try await client.rpc("accept_chat_rules").execute()
@@ -102,12 +141,22 @@ final class LiveChatRepository: ChatRepository {
                 let channel = client.channel(chatChannelName(gameID: gameID)) { $0.isPrivate = true }
                 let messages = channel.broadcastStream(event: "message")
                 let activity = channel.broadcastStream(event: "activity")
+                let reactions = channel.broadcastStream(event: "reaction")
+                let reads = channel.broadcastStream(event: "read")
                 do {
                     try await channel.subscribeWithError()
                     continuation.yield(.connected)
                     await withTaskGroup(of: Void.self) { group in
                         group.addTask { for await _ in messages { continuation.yield(.message) } }
                         group.addTask { for await _ in activity { continuation.yield(.activity) } }
+                        group.addTask { for await _ in reads { continuation.yield(.read) } }
+                        group.addTask {
+                            for await ping in reactions {
+                                guard let id = ping["payload"]?.objectValue?["id"]?.stringValue.flatMap(UUID.init(uuidString:))
+                                else { continue }
+                                continuation.yield(.reaction(id))
+                            }
+                        }
                         group.addTask {
                             var connected = true
                             for await status in channel.statusChange {

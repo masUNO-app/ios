@@ -165,6 +165,21 @@ protocol ProfileRepository: AnyObject {
     func fetchInvites() async throws -> [Invite]
     /// Stamps the beta tester badge (`mark_beta_tester`); calling it again keeps the first time.
     func markBetaTester() async throws -> Profile
+
+    // 1.2. Defaults below for backends without them.
+
+    /// Sets the tag beside your name, or removes it with nil. Returns what was saved.
+    func setFlair(_ flair: String?) async throws -> String?
+    /// "Read receipts and last active". Off hides yours from others and theirs from you.
+    func setActivitySharing(_ on: Bool) async throws -> Bool
+    /// You have the app open now. Does nothing while sharing is off.
+    func touchPresence() async throws
+}
+
+extension ProfileRepository {
+    func setFlair(_ flair: String?) async throws -> String? { throw DomainError.notAllowed }
+    func setActivitySharing(_ on: Bool) async throws -> Bool { throw DomainError.notAllowed }
+    func touchPresence() async throws {}
 }
 
 /// Reports (people, games and chat messages) and blocks. Instant local hiding after a block is `GameStore`'s job (B6).
@@ -234,6 +249,25 @@ protocol ChatRepository: AnyObject {
     /// Fires when a game's chat has something new, for as long as the caller keeps listening. It
     /// ends if the connection can't be made, so callers also check on a timer.
     func updates(gameID: UUID) -> AsyncStream<ChatUpdate>
+
+    // 1.2. Defaults below for backends without them.
+
+    /// These messages again, for their reactions. Ones you can't see anymore are left out.
+    func fetchMessages(gameID: UUID, ids: [UUID]) async throws -> [ChatMessage]
+    /// Reacts with one of `ChatReaction.choices`, replacing your last one; nil takes it back.
+    func react(to messageID: UUID, with emoji: String?) async throws -> ChatMessage
+    /// Like `sendMessage`, with a GIF instead of text.
+    func sendGIF(gameID: UUID, gif: ChatGIF, clientID: UUID) async throws -> ChatMessage
+    /// The others in this chat who share when they read it and were last active. Empty while your
+    /// own sharing is off.
+    func fetchMembers(gameID: UUID) async throws -> [ChatMember]
+}
+
+extension ChatRepository {
+    func fetchMessages(gameID: UUID, ids: [UUID]) async throws -> [ChatMessage] { [] }
+    func react(to messageID: UUID, with emoji: String?) async throws -> ChatMessage { throw DomainError.chatDisabled }
+    func sendGIF(gameID: UUID, gif: ChatGIF, clientID: UUID) async throws -> ChatMessage { throw DomainError.gifsDisabled }
+    func fetchMembers(gameID: UUID) async throws -> [ChatMember] { [] }
 }
 
 extension ChatRepository {
