@@ -26,6 +26,8 @@ struct GroupChatView: View {
     @State private var loadedEmpty = false
     @State private var followsLatest = true
     @State private var isUserScrolling = false
+    /// The side of the fold the timeline's rows keep to; nil when the screen is flat.
+    @State private var timelinePane: ClosedRange<CGFloat>?
 
     private static let bottomID = "chat-bottom"
 
@@ -291,19 +293,22 @@ struct GroupChatView: View {
     private func timeline(_ event: Game, rows: [ChatViewModel.Row], names: [UUID: String], lastJoin: UUID?,
                           ready: Bool) -> some View {
         let runEnds = ChatViewModel.runEnds(in: rows)
+        // The stack spans the whole scroll view, and each row keeps to the column. Keeping the
+        // chat at its bottom edge lines the stack up with the leading edge, so a narrower stack
+        // jumped sideways when a reaction or a read receipt changed a row's height (1.2).
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 9) {
-                if ready, store.isChatEnabled { olderMessages }
+                if ready, store.isChatEnabled { olderMessages.timelineColumn(timelinePane) }
                 ForEach(rows) { row in
                     rowView(row, in: event, lastJoin: lastJoin, names: names, endsRun: runEnds.contains(row.id))
+                        .timelineColumn(timelinePane)
                 }
                 Color.clear.frame(height: 1).id(Self.bottomID)
             }
             .scrollTargetLayout()
-            .padding(.horizontal, 19)
             .padding(.vertical, 12)
-            .foldColumn()
         }
+        .onGeometryChange(for: ClosedRange<CGFloat>?.self) { $0.foldPane } action: { timelinePane = $0 }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
@@ -1123,6 +1128,30 @@ private extension View {
     func foldColumn(maxWidth: CGFloat = Theme.columnWidth) -> some View {
         modifier(FoldColumn(maxWidth: maxWidth))
     }
+
+    /// A timeline row inside the chat's column: the gutter, then `foldColumn()`'s frames for a
+    /// pane the timeline read once.
+    func timelineColumn(_ pane: ClosedRange<CGFloat>?) -> some View {
+        padding(.horizontal, 19).inFoldColumn(pane, maxWidth: Theme.columnWidth)
+    }
+
+    /// The frames of `foldColumn()`, for a known pane.
+    func inFoldColumn(_ pane: ClosedRange<CGFloat>?, maxWidth: CGFloat) -> some View {
+        frame(maxWidth: maxWidth)
+            .frame(width: pane.map { $0.upperBound - $0.lowerBound })
+            .padding(.leading, pane?.lowerBound ?? 0)
+            .frame(maxWidth: .infinity, alignment: pane == nil ? .center : .leading)
+    }
+}
+
+private extension GeometryProxy {
+    /// The larger side of the fold, across this proxy's own width. Nil when the screen is flat.
+    nonisolated var foldPane: ClosedRange<CGFloat>? {
+        guard let fold = activeFold else { return nil }
+        let side = CGRect(origin: .zero, size: size).pane(avoiding: fold)
+        // A crease running side to side leaves the full width: nothing to move.
+        return side.width < size.width ? side.minX...side.maxX : nil
+    }
 }
 
 private struct FoldColumn: ViewModifier {
@@ -1133,15 +1162,7 @@ private struct FoldColumn: ViewModifier {
     func body(content: Content) -> some View {
         // The same chain either way, so a fold coming or going doesn't reset the composer's focus.
         content
-            .frame(maxWidth: maxWidth)
-            .frame(width: pane.map { $0.upperBound - $0.lowerBound })
-            .padding(.leading, pane?.lowerBound ?? 0)
-            .frame(maxWidth: .infinity, alignment: pane == nil ? .center : .leading)
-            .onGeometryChange(for: ClosedRange<CGFloat>?.self) { proxy in
-                guard let fold = proxy.activeFold else { return nil }
-                let side = CGRect(origin: .zero, size: proxy.size).pane(avoiding: fold)
-                // A crease running side to side leaves the full width: nothing to move.
-                return side.width < proxy.size.width ? side.minX...side.maxX : nil
-            } action: { pane = $0 }
+            .inFoldColumn(pane, maxWidth: maxWidth)
+            .onGeometryChange(for: ClosedRange<CGFloat>?.self) { $0.foldPane } action: { pane = $0 }
     }
 }
