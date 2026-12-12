@@ -7,19 +7,38 @@ struct MessageInfoSheet: View {
     let message: ChatMessage
     let viewModel: ChatViewModel
 
+    /// The message as it is now: reactions and receipts move while this is open.
+    /// Worked out outside `body`, with explicit types, because Xcode 26's type checker
+    /// gives up on the whole body when these sit in it as local lets.
+    private var current: ChatMessage {
+        viewModel.messages.first { $0.id == message.id } ?? message
+    }
+
+    private var people: [PersonSummary] {
+        store.attendees(of: message.gameID).map { $0.person }
+    }
+
+    private func whoRead(_ message: ChatMessage, among people: [PersonSummary]) -> [PersonSummary] {
+        people.filter { store.member($0.id, of: message.gameID)?.hasRead(message) == true }
+    }
+
+    /// The reactor as the chat knows them now, or as the reaction came in.
+    private func person(for reaction: ChatReaction, among people: [PersonSummary]) -> PersonSummary {
+        people.first { $0.id == reaction.id } ?? reaction.person
+    }
+
     var body: some View {
-        // The message as it is now: reactions and receipts move while this is open.
-        let message = viewModel.messages.first { $0.id == message.id } ?? message
-        let isMine = message.sender.id == store.profile?.id
-        let reactions = viewModel.reactions(to: message, in: store)
-        let people = store.attendees(of: message.gameID).map(\.person)
-        let readers = people.filter { store.member($0.id, of: message.gameID)?.hasRead(message) == true }
+        let shown: ChatMessage = current
+        let isMine: Bool = shown.sender.id == store.profile?.id
+        let reactions: [ChatReaction] = viewModel.reactions(to: shown, in: store)
+        let attendees: [PersonSummary] = people
+        let readers: [PersonSummary] = whoRead(shown, among: attendees)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 SheetHeader(
                     title: Text("Message info"),
-                    subtitle: Text(verbatim: "\(EventFormat.dayAndTime(message.createdAt))")
+                    subtitle: Text(verbatim: "\(EventFormat.dayAndTime(shown.createdAt))")
                 ) { dismiss() }
 
                 if isMine, store.profile?.sharesActivity != nil {
@@ -36,7 +55,7 @@ struct MessageInfoSheet: View {
                 if !reactions.isEmpty {
                     section("Reactions") {
                         ForEach(reactions) { reaction in
-                            row(people.first { $0.id == reaction.id } ?? reaction.person) {
+                            row(person(for: reaction, among: attendees)) {
                                 Text(verbatim: reaction.emoji).font(.title2)
                             }
                         }

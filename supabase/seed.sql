@@ -55,3 +55,9 @@ insert into public.rsvps (event_id, user_id, role) select id, host_id, 'host' fr
 
 -- Group chat is on locally; hosted projects turn it on after the two-phone check (README).
 update public.app_config set value = 'true' where key = 'chat_enabled';
+
+-- The seed hosts' interests match each other's games, so the games above queue interest tips due
+-- 10 seconds later. Nobody here has a phone to get them, and tests that drain the outbox
+-- (notification_claim_concurrency.py) expect a fresh database to start with nothing queued.
+update private.notification_outbox set dropped = 'seed'
+where sent_at is null and dropped is null;
