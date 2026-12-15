@@ -196,8 +196,8 @@ struct AccountOrBrowse: View {
 }
 
 /// Figma "Reimagined · C1 · Make it official" (513:7320): school email, a password, and an optional
-/// invite code (it credits the friend; sign-up is open from 1.2). The server decides which addresses may sign up. After the practice
-/// round, a note at the top says it's done.
+/// invite code, only needed if sign-up goes back to invite-only. The server decides which addresses
+/// may sign up. After the practice round, a note at the top says it's done.
 private struct SignUpStep: View {
     @Bindable var viewModel: OnboardingViewModel
     @FocusState private var focus: Int?

@@ -434,7 +434,7 @@ final class OnboardingViewModel {
             } else if let campus = open.first {
                 await app.browseAsGuest(campus: campus, store: store)
             } else {
-                guestBrowseError = String.app("Browsing isn't open on any campus yet. Create an account to join the wait.")
+                guestBrowseError = String.app("Browsing isn't open on any campus yet. Create an account with your school email instead.")
             }
         } catch {
             guestBrowseError = (error as? DomainError ?? .offline).message

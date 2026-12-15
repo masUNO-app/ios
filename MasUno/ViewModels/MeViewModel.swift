@@ -28,10 +28,10 @@ final class MeViewModel {
         String.app("Class of \(String(profile.gradYear)) · \(profile.university.name)")
     }
 
-    /// "Invite friends · 2 left" while there are codes to give; plain "Invite friends" otherwise.
+    /// Plain "Invite friends": since sign-up opened nobody needs a code, so there's no count of
+    /// codes left to show.
     func inviteTitle(for invites: [Invite]) -> String {
-        let left = invites.filter { !$0.isUsed }.count
-        return left > 0 ? String.app("Invite friends · \(left) left") : String.app("Invite friends")
+        String.app("Invite friends")
     }
 
     /// "Group chat · 2 new", or just "Group chat".

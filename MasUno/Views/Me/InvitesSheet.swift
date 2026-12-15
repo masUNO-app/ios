@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// Your invite codes (N37). Since sign-up opened (Dec 15, 2026) anyone with a school email gets in
-/// without one, so a code just shows which friends joined through you. An unused code can be copied
-/// or shared; a used one stays on the list, muted, with who used it.
+/// without one. The server approves an account when its email is verified, so a code typed after
+/// that isn't recorded: don't promise it shows who joined through you. An unused code can be copied
+/// or shared; a used one (from before sign-up opened) stays on the list, muted, with who used it.
 struct InvitesSheet: View {
     @Environment(GameStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -12,7 +13,7 @@ struct InvitesSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 SheetHeader(
                     title: Text("Invites"),
-                    subtitle: Text("Anyone with a school email can join masUNO, no code needed. Share yours to see which friends joined through you.")
+                    subtitle: Text("Anyone with a school email can join masUNO. No code needed: share it to bring your friends.")
                 ) { dismiss() }
 
                 if store.invites.isEmpty {
@@ -90,7 +91,7 @@ private struct InviteCodeRow: View {
         }
 
         ShareLink(item: shareMessage) {
-            Label("Share code", systemImage: "square.and.arrow.up")
+            Label("Share", systemImage: "square.and.arrow.up")
         }
         .glassCircle()
     }
@@ -101,10 +102,10 @@ private struct InviteCodeRow: View {
         return String.app("Used by \(name)")
     }
 
-    /// "Join me on masUNO with my invite code ABCD-EFGH: <App Store link>", without the link when
-    /// the app doesn't have one.
+    /// "Join me on masUNO! Sign up with your school email: <App Store link>", without the link when
+    /// the app doesn't have one. No code: nobody needs one to get in.
     private var shareMessage: String {
-        let message = String.app("Join me on masUNO with my invite code \(invite.displayCode)")
+        let message = String.app("Join me on masUNO! Sign up with your school email")
         guard let url = AppConfig.inviteURL else { return message + "." }
         return message + ": " + url.absoluteString
     }

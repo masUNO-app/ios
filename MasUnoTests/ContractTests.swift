@@ -1830,13 +1830,13 @@ struct InviteTests {
         #expect(!message.contains("waitlist"))
     }
 
-    @Test func meOfferTitleCountsUnusedCodes() {
+    @Test func meOfferTitleDoesNotCountCodes() {
         let model = MeViewModel()
         let used = Invite(code: "AAAABBBB", createdAt: .now, redeemedAt: .now)
         let free = Invite(code: "PLAY4NWE", createdAt: .now)
         #expect(model.inviteTitle(for: []) == "Invite friends")
         #expect(model.inviteTitle(for: [used]) == "Invite friends")
-        #expect(model.inviteTitle(for: [used, free, free]) == "Invite friends · 2 left")
+        #expect(model.inviteTitle(for: [used, free, free]) == "Invite friends")
     }
 
     @Test func anEmptyCodeDoesNothing() async {
