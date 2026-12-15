@@ -94,7 +94,7 @@ select is(pg_temp.hook('uma@uic.edu'), '{}'::jsonb, 'and a Chicagoland school');
 select ok(pg_temp.hook('max@ucla.edu', 'azure') ? 'error', 'only with a password, not another school''s SSO');
 select ok(pg_temp.hook('someone@gmail.com') ? 'error', 'personal email is still refused');
 select ok(pg_temp.hook('liz@ucl.ac.uk') ? 'error', 'so are schools outside the US and Mexico');
-select ok(pg_temp.hook('cam@illinoistech.edu') ? 'error', 'and a domain next to an open campus''s (Illinois Tech staff)');
+select ok(pg_temp.hook('cam@mail.depaul.edu') ? 'error', 'and a domain next to an open campus''s');
 select ok(pg_temp.hook('nick@northwestern.edu') ? 'error', 'or next to a Chicagoland school''s');
 select ok(pg_temp.hook('x@demo.masuno.invalid') ? 'error', 'nobody signs up on the demo campus');
 insert into public.universities (name, short_name, email_domain, signup_enabled, center_lat, center_lng)
