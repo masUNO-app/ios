@@ -52,8 +52,8 @@ select is(pg_temp.hook('official.masuno.app+review1@gmail.com'), '{}'::jsonb, 'a
 select is((select count(*) from private.blocked_signups), 2::bigint, 'none of them is recorded');
 
 -- Near misses and closed campuses.
-select pg_temp.hook('cam@illinoistech.edu');
-select is((pg_temp.row_for('illinoistech.edu')).reason, 'near_miss', 'the parent of an open campus''s domain is a near miss');
+select pg_temp.hook('cam@northwestern.edu');
+select is((pg_temp.row_for('northwestern.edu')).reason, 'near_miss', 'the parent of an open campus''s domain is a near miss');
 select ok(pg_temp.last_alert() like '%(close to an open campus''s domain)%', 'and the alert says so');
 select pg_temp.hook('a0123@mail.tec.mx', 'azure');
 select is((pg_temp.row_for('mail.tec.mx')).reason, 'near_miss', 'so is a subdomain of one');

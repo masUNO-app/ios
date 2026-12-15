@@ -37,7 +37,7 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261130000100_feedback` | In-app feedback (1.0): `public.feedback` (team-only), `send_feedback(p_kind, p_message, p_app_version, p_device)` with 5 an hour, and an alert with the message to the report webhook. Applied by hand to dev on Nov 30 |
 | `20261130000200_more_esports` | Eleven more esports titles (1.0): Minecraft, Fortnite, Deadlock, Rocket League, Tekken, Street Fighter, Roblox, Mario Kart, Super Smash Bros., Overwatch, Marvel Rivals. Applied by hand to dev on Nov 30 |
 | `20261130000300_virtual_plans` | Virtual plans (1.0): `activity_kinds.supports_virtual` (esports), `games.is_virtual` and `is_virtual` on `game_cards`, `p_is_virtual` on `create_game` / `update_game` (old signatures replaced, defaulted; null on an edit keeps it). A virtual plan is "Virtual", "Online" at the host's campus center, with no meet-up spot |
-| `20261203000000_illinois_tech` | Illinois Tech as an open campus: email codes, exact domain `hawk.illinoistech.edu` only (`@illinoistech.edu` doesn't count), `America/Chicago`. Applied by hand to dev on Dec 3 |
+| `20261203000000_illinois_tech` | Illinois Tech as an open campus: email codes, exact domain `hawk.illinoistech.edu` only (`@illinoistech.edu` joined in `20261215000000`), `America/Chicago`. Applied by hand to dev on Dec 3 |
 | `20261204000000_regions` | Regions (1.0): `universities.region` (Tec `monterrey`, Illinois Tech `chicagoland`, demo `demo`); seeing, joining, chat, saving, reports and props open to the whole region; profiles visible across the region, the house account everywhere; interest tips region-wide for virtual plans only; live updates on `region:<region>:games` as well as `campus:<id>:games` (0.9); `host_school` on `game_cards`, `region` on `university_lookup`. Guest browsing, the leaderboard and win-back stay per campus |
 | `20261204000100_recurring_virtual` | Weekly plans can be online (`is_virtual`, no place) and round nights (`rotation_*`); rows are checked like an app plan when added |
 | `20261204000200_join_info` | Join details (1.0): `private.game_join_info`, `join_info(p_game_id)` for the host and players going, `set_join_info(p_game_id, p_info)` for the host (200 characters, text filter; an edit is a meet-up change) |
@@ -49,6 +49,7 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261208000000_blocked_signup_demand` | Blocked sign-up demand (no app change): the auth hook records each refused sign-up in `private.blocked_signups` as domain + HMAC of the address (key in Vault `blocked_signup_hash_key`, made by the migration), never the address; a first-attempt alert per new school domain and the Monday `blocked-signup-digest` to the account channel; `private.blocked_signup_demand` (Blocked sign-ups below) |
 | `20261208000100_global_campus` | One global map (no app change): every campus but the demo in region `global`; a `.edu`/`.edu.mx` address with no campus yet signs up, and `private.signup_verified` makes its campus (`universities.auto_created`) once the code is entered; `app_config.auto_open_school_domains`; `private.update_campus`; `guest_games` shows the whole region; `complete_profile` makes a missing campus first; UIC, DePaul, Loyola, UChicago and Northwestern added (Campuses below) |
 | `20261212000000_chat_1_2` | Chat in 1.2: reactions, read receipts and last active behind one switch, GIFs (`app_config.gifs_enabled`), and a chat tag (`set_flair`). Deploy before the 1.2 build |
+| `20261215000000_illinoistech_email` | `@illinoistech.edu` addresses join the Illinois Tech campus (no app change): `private.campus_email_domains` holds a campus's extra domains, used by the auth hook, the website form and `complete_profile` (Campuses below) |
 
 ## Local setup
 
@@ -269,8 +270,8 @@ change was needed: the app only uses the region to name its live-update channel.
 
 **Who can sign up.** An address at an open campus, as before, or a school address whose school has no
 campus yet: `.edu` (opens in the US) or `.edu.mx` (opens in Mexico). Refused: personal email, other
-countries' schools, a domain next to an existing campus's (`illinoistech.edu` next to
-`hawk.illinoistech.edu`, `northwestern.edu` next to `u.northwestern.edu`), and closed campuses. Refused
+countries' schools, a domain next to an existing campus's (`northwestern.edu` next to
+`u.northwestern.edu`), and closed campuses. Refused
 addresses are counted (Blocked sign-ups below). Sign-up stays invite-only: new schools' students join the
 same waitlist.
 
@@ -282,6 +283,14 @@ and place it from the SQL editor (null keeps a value; the demo campus is refused
     select private.update_campus('ucla.edu', 'University of California, Los Angeles', 'UCLA', 34.0689, -118.4452, 'America/Los_Angeles');
 
 Campuses still waiting for a name: `select email_domain, name, short_name from public.universities where auto_created;`.
+
+**More than one domain.** A campus can take extra domains: `illinoistech.edu` signs up on the Illinois Tech
+campus next to `hawk.illinoistech.edu`, staff included. The app keeps showing the campus's own domain. Closing
+the campus closes them all. Remove one with `delete from private.campus_email_domains where domain = '…';`
+(people already in stay in). Add one, if the domain isn't a campus already, with:
+
+    insert into private.campus_email_domains (domain, university_id)
+    select 'northwestern.edu', id from public.universities where email_domain = 'u.northwestern.edu';
 
 **Turning things off.**
 - Stop new schools opening: `update public.app_config set value = 'false' where key = 'auto_open_school_domains';` (`'true'` to resume). Existing campuses aren't affected.
@@ -301,7 +310,7 @@ be contacted from this; the hash only counts people. One row per person per doma
 
 - **Why:** `unknown_school` (no campus has the domain), `closed_campus` (a campus that isn't open, or the
   demo), `near_miss` (an open campus's domain with the wrong sign-in method or pattern, or a sub- or parent
-  domain of one, like `illinoistech.edu` for `hawk.illinoistech.edu`): students we may already serve.
+  domain of one, like `northwestern.edu` for `u.northwestern.edu`): students we may already serve.
 - **Alerts:** the first attempt from a new domain posts to the account channel (`signup_alert_webhook_url`,
   else the reports one), with no address. Free mail providers (gmail.com, outlook.com, …) never alert and
   are one "personal email" line in summaries. At most 5 new-domain alerts an hour.
