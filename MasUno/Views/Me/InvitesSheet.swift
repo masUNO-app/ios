@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Your invite codes (N37): masUNO is invite-only for now, and each code lets one friend skip the
-/// waitlist. An unused code can be copied or shared; a used one stays on the list, muted, with who
-/// used it.
+/// Your invite codes (N37). Since sign-up opened (Dec 15, 2026) anyone with a school email gets in
+/// without one, so a code just shows which friends joined through you. An unused code can be copied
+/// or shared; a used one stays on the list, muted, with who used it.
 struct InvitesSheet: View {
     @Environment(GameStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -12,7 +12,7 @@ struct InvitesSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 SheetHeader(
                     title: Text("Invites"),
-                    subtitle: Text("masUNO is invite-only for now. Each code lets one friend skip the waitlist.")
+                    subtitle: Text("Anyone with a school email can join masUNO, no code needed. Share yours to see which friends joined through you.")
                 ) { dismiss() }
 
                 if store.invites.isEmpty {
@@ -101,10 +101,10 @@ private struct InviteCodeRow: View {
         return String.app("Used by \(name)")
     }
 
-    /// "Skip the masUNO waitlist with my invite code ABCD-EFGH: <App Store link>", without the link
-    /// when the app doesn't have one.
+    /// "Join me on masUNO with my invite code ABCD-EFGH: <App Store link>", without the link when
+    /// the app doesn't have one.
     private var shareMessage: String {
-        let message = String.app("Skip the masUNO waitlist with my invite code \(invite.displayCode)")
+        let message = String.app("Join me on masUNO with my invite code \(invite.displayCode)")
         guard let url = AppConfig.inviteURL else { return message + "." }
         return message + ": " + url.absoluteString
     }

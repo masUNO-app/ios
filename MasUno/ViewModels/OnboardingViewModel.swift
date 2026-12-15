@@ -212,8 +212,8 @@ final class OnboardingViewModel {
 
     /// Under "Make it official".
     var makeItOfficialMessage: LocalizedStringKey {
-        if let campus { return "Use your \(campus.shortName) email (@\(campus.emailDomain)). Got a friend's invite code? You skip the waitlist." }
-        return "Use your school email. Got a friend's invite code? You skip the waitlist."
+        if let campus { return "Use your \(campus.shortName) email (@\(campus.emailDomain)). Anyone with one can join." }
+        return "Use your school email. Anyone with one can join."
     }
 
     /// Under "You're #12 in line".
