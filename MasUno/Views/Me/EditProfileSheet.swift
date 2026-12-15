@@ -31,6 +31,17 @@ struct EditProfileSheet: View {
                     errorFocus: $errorFocus
                 )
 
+                if viewModel.editsFlair {
+                    FieldBox(
+                        "Chat tag", text: $viewModel.flair, prompt: Text("Setter, Always early…"), error: viewModel.flairError,
+                        hint: "Shows beside your name in chats and Who's going."
+                    ) { field in
+                        field
+                            .accessibilityFocused($errorFocus, equals: .flair)
+                            .accessibilityIdentifier("chat-tag")
+                    }
+                }
+
                 Text("Into")
                     .font(.rounded(.footnote, .bold))
                     .foregroundStyle(Theme.ink)

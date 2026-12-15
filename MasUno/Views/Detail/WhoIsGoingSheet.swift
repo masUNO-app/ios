@@ -54,6 +54,8 @@ struct WhoIsGoingSheet: View {
             }
         }
         .task { await store.loadAttendees(eventID) }
+        // Who's active (1.2), for people in the plan.
+        .task(id: store.game(eventID)?.isGoing) { await store.loadMembers(eventID) }
         // Props (1.0): each person's top prop, once 3 or more people gave them any.
         .task(id: store.attendees(of: eventID).map(\.id)) {
             await store.loadPropCounts(for: store.attendees(of: eventID).map(\.id))
@@ -83,6 +85,10 @@ struct WhoIsGoingSheet: View {
         var spoken = [name]
         if attendee.role == .host { spoken.append(String.app("host")) }
         if person.isBetaTester { spoken.append(String.app("beta")) }
+        let flair = isMe ? store.profile?.flair : person.flair
+        if let flair { spoken.append(flair) }
+        let member = isMe ? nil : store.member(person.id, of: eventID)
+        let activity = member?.activityText()
         let topProp = isMe ? nil : store.topProp(of: person.id)
         let isNew = !isMe && topProp == nil && store.hasPropCounts(for: person.id)
 
@@ -90,22 +96,22 @@ struct WhoIsGoingSheet: View {
             // Two stops: the person ("Maya C., host, class of 2027"), then the ••• menu.
             HStack(spacing: 12) {
                 PersonAvatar(person: person, size: 42, ring: 0)
+                    .activeDot(member?.isActive() == true)
                 VStack(alignment: .leading, spacing: 2) {
                     // The tags go under the name at accessibility sizes, so neither gets cut off.
-                    nameLayout {
-                        Text(verbatim: name)
-                            .font(.rounded(.callout, .bold))
-                            .foregroundStyle(Theme.ink)
-                        if attendee.role == .host {
-                            TagText("Host", color: Theme.accentText)
+                    // A chat tag goes under the name when there isn't room beside it.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            nameLine(name, attendee)
+                            if let flair { FlairTag(flair) }
                         }
-                        // Muted, so Host stays the only green tag.
-                        if person.isBetaTester {
-                            TagText("Beta", color: Theme.muted)
+                        VStack(alignment: .leading, spacing: 2) {
+                            nameLine(name, attendee)
+                            if let flair { FlairTag(flair) }
                         }
                     }
                     // Class year only: interests are private (SPEC §8.8, R7-4).
-                    Text("Class of \(String(person.gradYear))")
+                    Text(verbatim: [String.app("Class of \(String(person.gradYear))"), activity].compactMap(\.self).joined(separator: " · "))
                         .font(.rounded(.footnote))
                         .foregroundStyle(Theme.muted)
                     if let topProp {
@@ -121,6 +127,7 @@ struct WhoIsGoingSheet: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: String.app("\(spoken.joined(separator: ", ")), class of \(String(person.gradYear))")
+                + (activity.map { ", " + $0 } ?? "")
                 + (topProp.map { ", " + String.app("\($0.prop.name) from \($0.people) people") } ?? "")))
             .accessibilityActions { if !isMe { reportAndBlock(person) } }
 
@@ -128,7 +135,24 @@ struct WhoIsGoingSheet: View {
                 GlassCircleMenu("Report or block \(person.displayName)", systemImage: "ellipsis") { reportAndBlock(person) }
             }
         }
+        .padding(.vertical, 6)
         .frame(minHeight: 66)
+    }
+
+    private func nameLine(_ name: String, _ attendee: Attendee) -> some View {
+        let person = attendee.person
+        return nameLayout {
+            Text(verbatim: name)
+                .font(.rounded(.callout, .bold))
+                .foregroundStyle(Theme.ink)
+            if attendee.role == .host {
+                TagText("Host", color: Theme.accentText)
+            }
+            // Muted, so Host stays the only green tag.
+            if person.isBetaTester {
+                TagText("Beta", color: Theme.muted)
+            }
+        }
     }
 
     private var nameLayout: AnyLayout {

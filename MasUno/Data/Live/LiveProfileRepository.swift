@@ -42,6 +42,24 @@ final class LiveProfileRepository: ProfileRepository {
         return updated
     }
 
+    func setFlair(_ flair: String?) async throws -> String? {
+        try await liveRequest {
+            try await client.rpc("set_flair", params: SetFlairParams(flair: flair)).execute().value
+        }
+    }
+
+    func setActivitySharing(_ on: Bool) async throws -> Bool {
+        try await liveRequest {
+            try await client.rpc("set_activity_sharing", params: SetActivitySharingParams(on: on)).execute().value
+        }
+    }
+
+    func touchPresence() async throws {
+        try await liveRequest {
+            _ = try await client.rpc("touch_presence").execute()
+        }
+    }
+
     private func profile(_ query: () async throws -> [MyProfileRow]) async throws -> Profile? {
         try await liveRequest {
             guard let row = try await query().first else { return nil }

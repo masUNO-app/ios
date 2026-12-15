@@ -68,6 +68,7 @@ extension AppConfig {
         self = .fallback
         for row in rows {
             if row.key == "chat_enabled" { chatEnabled = row.flag ?? false }
+            if row.key == "gifs_enabled" { gifsEnabled = row.flag ?? false }
             guard let value = row.value else { continue }
             switch row.key {
             case "min_supported_version": minSupportedVersion = value
@@ -565,9 +566,10 @@ nonisolated struct AttendeeRow: Decodable, Sendable {
     let role: String
     let joinedAt: Date
     let isBetaTester: Bool
+    let flair: String?
 
     enum CodingKeys: String, CodingKey {
-        case role
+        case role, flair
         case userID = "user_id"
         case firstName = "first_name"
         case lastInitial = "last_initial"
@@ -586,12 +588,15 @@ nonisolated struct AttendeeRow: Decodable, Sendable {
         joinedAt = try c.decodeServerTime(forKey: .joinedAt)
         // Missing on a server from before the badge.
         isBetaTester = try c.decodeIfPresent(Bool.self, forKey: .isBetaTester) ?? false
+        // Missing on a server from before 1.2.
+        flair = try c.decodeIfPresent(String.self, forKey: .flair)
     }
 
     var attendee: Attendee {
         Attendee(
             person: PersonSummary(
-                id: userID, firstName: firstName, lastInitial: lastInitial, gradYear: gradYear, isBetaTester: isBetaTester
+                id: userID, firstName: firstName, lastInitial: lastInitial, gradYear: gradYear, isBetaTester: isBetaTester,
+                flair: flair
             ),
             role: GameRole(rawValue: role) ?? .player, joinedAt: joinedAt
         )
@@ -661,9 +666,12 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
     let universityCity: String?
     let joinLockedUntil: Date?
     let joinStrikes: Int
+    let flair: String?
+    let sharesActivity: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, interests
+        case id, interests, flair
+        case sharesActivity = "shares_activity"
         case joinLockedUntil = "join_locked_until"
         case joinStrikes = "join_strikes"
         case universityRegion = "university_region"
@@ -707,6 +715,9 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
         // Missing on a server from before the join lockout.
         joinLockedUntil = try c.decodeServerTimeIfPresent(forKey: .joinLockedUntil)
         joinStrikes = try c.decodeIfPresent(Int.self, forKey: .joinStrikes) ?? 0
+        // Missing on a server from before 1.2.
+        flair = try c.decodeIfPresent(String.self, forKey: .flair)
+        sharesActivity = try c.decodeIfPresent(Bool.self, forKey: .sharesActivity)
     }
 
     /// `my_profile` doesn't carry the campus's sign-in provider; the map and Me card don't need it.
@@ -719,7 +730,7 @@ nonisolated struct MyProfileRow: Decodable, Sendable {
                 regionName: universityRegion, country: universityCountry, city: universityCity
             ),
             interests: interests.map(activity), chatRulesAcceptedAt: chatRulesAcceptedAt, isBetaTester: isBetaTester,
-            joinLockedUntil: joinLockedUntil, joinStrikes: joinStrikes
+            joinLockedUntil: joinLockedUntil, joinStrikes: joinStrikes, flair: flair, sharesActivity: sharesActivity
         )
     }
 }
@@ -991,9 +1002,40 @@ nonisolated struct GameMessageRow: Decodable, Sendable {
     let createdAt: Date
     let createdAtText: String
     let mentions: [UUID]
+    let senderFlair: String?
+    let gif: ChatGIF?
+    let reactions: [ReactionRow]
+
+    /// One entry of `reactions`.
+    nonisolated struct ReactionRow: Decodable, Sendable {
+        let emoji: String
+        let userID: UUID
+        let firstName: String
+        let lastInitial: String?
+        let gradYear: Int
+
+        enum CodingKeys: String, CodingKey {
+            case emoji
+            case userID = "user_id"
+            case firstName = "first_name"
+            case lastInitial = "last_initial"
+            case gradYear = "grad_year"
+        }
+
+        var reaction: ChatReaction {
+            ChatReaction(
+                person: PersonSummary(id: userID, firstName: firstName, lastInitial: lastInitial ?? "", gradYear: gradYear),
+                emoji: emoji
+            )
+        }
+    }
 
     enum CodingKeys: String, CodingKey {
-        case id, body, mentions
+        case id, body, mentions, reactions
+        case senderFlair = "sender_flair"
+        case gifID = "gif_id"
+        case gifWidth = "gif_width"
+        case gifHeight = "gif_height"
         case eventID = "event_id"
         case senderID = "sender_id"
         case senderFirstName = "sender_first_name"
@@ -1017,13 +1059,27 @@ nonisolated struct GameMessageRow: Decodable, Sendable {
         createdAt = try c.decodeServerTime(forKey: .createdAt)
         // Absent before the mentions migration.
         mentions = try c.decodeIfPresent([UUID].self, forKey: .mentions) ?? []
+        // Absent before 1.2.
+        senderFlair = try c.decodeIfPresent(String.self, forKey: .senderFlair)
+        reactions = try c.decodeIfPresent([ReactionRow].self, forKey: .reactions) ?? []
+        gif = if let id = try c.decodeIfPresent(String.self, forKey: .gifID), ChatGIF.isValid(id: id),
+                 let width = try c.decodeIfPresent(Int.self, forKey: .gifWidth), width > 0,
+                 let height = try c.decodeIfPresent(Int.self, forKey: .gifHeight), height > 0 {
+            ChatGIF(id: id, width: width, height: height)
+        } else {
+            nil
+        }
     }
 
     var message: ChatMessage {
         ChatMessage(
             id: id, gameID: eventID,
-            sender: PersonSummary(id: senderID, firstName: senderFirstName, lastInitial: senderLastInitial, gradYear: senderGradYear),
-            body: body, clientID: clientID, createdAt: createdAt, serverCreatedAt: createdAtText, mentions: mentions
+            sender: PersonSummary(
+                id: senderID, firstName: senderFirstName, lastInitial: senderLastInitial, gradYear: senderGradYear,
+                flair: senderFlair
+            ),
+            body: body, clientID: clientID, createdAt: createdAt, serverCreatedAt: createdAtText, mentions: mentions,
+            reactions: reactions.map(\.reaction), gif: gif
         )
     }
 }
@@ -1039,15 +1095,78 @@ nonisolated struct ChatUnreadRow: Decodable, Sendable {
     }
 }
 
-/// The parameters of `send_message`. `p_mentions` is left out when there are none, so a message
-/// without mentions still sends to a server from before them.
+/// A row from `chat_members`.
+nonisolated struct ChatMemberRow: Decodable, Sendable {
+    let member: ChatMember
+
+    enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+        case readAt = "read_at"
+        case lastActiveAt = "last_active_at"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        member = ChatMember(
+            id: try c.decode(UUID.self, forKey: .userID),
+            readAt: try c.decodeServerTimeIfPresent(forKey: .readAt),
+            lastActiveAt: try c.decodeServerTimeIfPresent(forKey: .lastActiveAt)
+        )
+    }
+}
+
+/// The parameters of `react`. A missing emoji goes as null: it takes the reaction back.
+nonisolated struct ReactParams: Encodable, Sendable {
+    let messageID: UUID
+    let emoji: String?
+
+    enum CodingKeys: String, CodingKey {
+        case messageID = "p_message_id"
+        case emoji = "p_emoji"
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(messageID, forKey: .messageID)
+        try c.encode(emoji, forKey: .emoji)
+    }
+}
+
+/// The parameter of `set_activity_sharing`.
+nonisolated struct SetActivitySharingParams: Encodable, Sendable {
+    let on: Bool
+    enum CodingKeys: String, CodingKey { case on = "p_on" }
+}
+
+/// The parameter of `set_flair`. None goes as null: it removes the tag.
+nonisolated struct SetFlairParams: Encodable, Sendable {
+    let flair: String?
+
+    enum CodingKeys: String, CodingKey { case flair = "p_flair" }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(flair, forKey: .flair)
+    }
+}
+
+/// The parameters of `send_message`. `p_mentions` and `p_gif` are left out when there are none, so a
+/// plain message still sends to a server from before them.
 nonisolated struct SendMessageParams: Encodable, Sendable {
     let gameID: UUID
     let body: String
     let clientID: UUID
     var mentions: [UUID] = []
+    var gif: ChatGIF?
+
+    private nonisolated struct GIF: Encodable {
+        let id: String
+        let width: Int
+        let height: Int
+    }
 
     enum CodingKeys: String, CodingKey {
+        case gif = "p_gif"
         case gameID = "p_game_id"
         case body = "p_body"
         case clientID = "p_client_id"
@@ -1060,6 +1179,7 @@ nonisolated struct SendMessageParams: Encodable, Sendable {
         try c.encode(body, forKey: .body)
         try c.encode(clientID, forKey: .clientID)
         if !mentions.isEmpty { try c.encode(mentions, forKey: .mentions) }
+        if let gif { try c.encode(GIF(id: gif.id, width: gif.width, height: gif.height), forKey: .gif) }
     }
 }
 

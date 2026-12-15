@@ -283,9 +283,9 @@ create temp table legacy_claim as select * from last_claim;
 select ok(exists (select 1 from legacy_claim where kind='chat_mention' and payload->>'body'='@Alice T. legacy'),
     'the v2 sender sends it');
 
-select ok(not has_function_privilege('anon','public.send_message(uuid,text,uuid,uuid[])','execute'),
+select ok(not has_function_privilege('anon','public.send_message(uuid,text,uuid,uuid[],jsonb)','execute'),
     'signed-out callers cannot send messages');
-select ok(has_function_privilege('authenticated','public.send_message(uuid,text,uuid,uuid[])','execute'),
+select ok(has_function_privilege('authenticated','public.send_message(uuid,text,uuid,uuid[],jsonb)','execute'),
     'members can send messages with mentions');
 select * from finish();
 rollback;

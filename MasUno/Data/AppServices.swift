@@ -10,6 +10,7 @@ struct AppServices {
     let catalog: any AppConfigRepository
     let notifications: any NotificationRepository
     let push: PushNotificationService
+    var gifs: any GIFLibrary = GIPHYLibrary()
     #if DEBUG
     let mock: MockBackend
     #endif
@@ -42,7 +43,7 @@ struct AppServices {
         let push = PushNotificationService(repository: mock, games: mock, chat: mock, system: notificationSystem)
         return AppServices(
             auth: mock, games: mock, profiles: mock, safety: mock, chat: mock, catalog: mock,
-            notifications: mock, push: push, mock: mock
+            notifications: mock, push: push, gifs: MockGIFLibrary(), mock: mock
         )
         #else
         // Without real keys, every call fails as offline, so Release never shows mock data (N27).

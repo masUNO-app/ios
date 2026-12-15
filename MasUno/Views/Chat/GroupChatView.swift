@@ -10,6 +10,7 @@ struct GroupChatView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.gifLibrary) private var gifLibrary
     let eventID: UUID
 
     @State private var viewModel: ChatViewModel
@@ -17,12 +18,16 @@ struct GroupChatView: View {
     @State private var editsMeetUp = false
     @State private var reportTarget: ReportSubject?
     @State private var blockTarget: PersonSummary?
+    @State private var infoTarget: ChatMessage?
+    @State private var showsGIFs = false
     @State private var position = ScrollPosition(edge: .bottom)
     /// The timeline is visible, so incoming messages can be announced and its reading anchor tracked.
     @State private var hasShownLatest = false
     @State private var loadedEmpty = false
     @State private var followsLatest = true
     @State private var isUserScrolling = false
+    /// The side of the fold the timeline's rows keep to; nil when the screen is flat.
+    @State private var timelinePane: ClosedRange<CGFloat>?
 
     private static let bottomID = "chat-bottom"
 
@@ -165,6 +170,13 @@ struct GroupChatView: View {
         .sheet(isPresented: $showsWhoIsGoing) { WhoIsGoingSheet(eventID: eventID) }
         .sheet(isPresented: $editsMeetUp) { WhereToMeetSheet(event: event) }
         .sheet(item: $reportTarget) { ReportSheet(target: $0) }
+        .sheet(item: $infoTarget) { MessageInfoSheet(message: $0, viewModel: viewModel) }
+        .sheet(isPresented: $showsGIFs) {
+            GIFPicker { gif in
+                viewModel.send(gif, in: store)
+                followLatest()
+            }
+        }
         .dialog(isPresented: $viewModel.asksForRules, isDismissable: false) {
             ChatRulesDialog(gameTitle: event.title) { agreed in
                 if agreed {
@@ -281,19 +293,22 @@ struct GroupChatView: View {
     private func timeline(_ event: Game, rows: [ChatViewModel.Row], names: [UUID: String], lastJoin: UUID?,
                           ready: Bool) -> some View {
         let runEnds = ChatViewModel.runEnds(in: rows)
+        // The stack spans the whole scroll view, and each row keeps to the column. Keeping the
+        // chat at its bottom edge lines the stack up with the leading edge, so a narrower stack
+        // jumped sideways when a reaction or a read receipt changed a row's height (1.2).
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 9) {
-                if ready, store.isChatEnabled { olderMessages }
+                if ready, store.isChatEnabled { olderMessages.timelineColumn(timelinePane) }
                 ForEach(rows) { row in
                     rowView(row, in: event, lastJoin: lastJoin, names: names, endsRun: runEnds.contains(row.id))
+                        .timelineColumn(timelinePane)
                 }
                 Color.clear.frame(height: 1).id(Self.bottomID)
             }
             .scrollTargetLayout()
-            .padding(.horizontal, 19)
             .padding(.vertical, 12)
-            .foldColumn()
         }
+        .onGeometryChange(for: ClosedRange<CGFloat>?.self) { $0.foldPane } action: { timelinePane = $0 }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
@@ -337,14 +352,15 @@ struct GroupChatView: View {
             VStack(spacing: 1) {
                 Text(verbatim: event.title)
                     .font(.rounded(.headline, .bold))
-                Text(verbatim: "\(event.activity.emoji) \(event.activity.name) · \(String.app("\(event.goingCount) going"))")
+                Text(verbatim: subtitle(event))
                     .font(.rounded(.caption))
+                    .minimumScaleFactor(0.85)
             }
             .foregroundStyle(Theme.ink)
             .lineLimit(1)
             // One stop, without the emoji next to the sport's name (A11Y-11).
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: "\(event.title), \(event.activity.name), \(String.app("\(event.goingCount) going"))"))
+            .accessibilityLabel(Text(verbatim: "\(event.title), \(event.activity.name), \(goingLine(event).joined(separator: ", "))"))
             // The bar keeps its text small; a long press shows the title big (A11Y-24).
             .accessibilityShowsLargeContentViewer { Text(verbatim: event.title) }
         }
@@ -369,6 +385,19 @@ struct GroupChatView: View {
             .accessibilityShowsLargeContentViewer { Label("Who's going", systemImage: "person.2") }
         }
         .appSharedBackgroundVisibility(.hidden)
+    }
+
+    /// "5 going", and "2 active now" while people who share it have the app open (1.2).
+    private func goingLine(_ event: Game) -> [String] {
+        let active = store.members(of: eventID).filter { $0.isActive() }.count
+        return [String.app("\(event.goingCount) going")] + (active == 0 ? [] : [String.app("\(active) active now")])
+    }
+
+    /// "🏐 Volleyball · 5 going", or "🏐 2 active now": the bar hasn't room for
+    /// more, and the faces beside it show how many are going.
+    private func subtitle(_ event: Game) -> String {
+        let going = goingLine(event)
+        return "\(event.activity.emoji) \(going.count > 1 ? going[1] : "\(event.activity.name) · \(going[0])")"
     }
 
     #if DEBUG
@@ -405,6 +434,7 @@ struct GroupChatView: View {
             if UserDefaults.standard.string(forKey: "screen") == "meetup" { editsMeetUp = true }
             // `-screen chat-mention`: "@" typed, so the people to mention show above the field.
             if UserDefaults.standard.string(forKey: "screen") == "chat-mention" { viewModel.draft = "@" }
+            if UserDefaults.standard.string(forKey: "screen") == "chat-gifs" { showsGIFs = true }
             // `-chatDraft "…"`: a typed draft, for screenshots of the send button ready to send.
             if let draft = UserDefaults.standard.string(forKey: "chatDraft") { viewModel.draft = draft }
         }
@@ -555,10 +585,8 @@ struct GroupChatView: View {
             }
         case .message(let message, let showsSender):
             if message.sender.id == store.profile?.id {
-                ownMessage(message.body, mentions: message.mentions, names: names, color: event.activity.color,
+                ownMessage(message.body, message: message, mentions: message.mentions, names: names, color: event.activity.color,
                            time: endsRun ? message.createdAt : nil, sentAt: message.createdAt, startsRun: showsSender)
-                    .contextMenu { copyButton(message.body) }
-                    .accessibilityActions { copyButton(message.body) }
             } else {
                 theirMessage(message, names: names, showsSender: showsSender, isHost: message.sender.id == event.host.id)
             }
@@ -692,46 +720,151 @@ struct GroupChatView: View {
     /// "Maya C. · Host · 5:42 PM" over a white bubble. Touch and hold to report or block; with
     /// VoiceOver, one stop that names the sender on every bubble, with the same choices as actions.
     private func theirMessage(_ message: ChatMessage, names: [UUID: String], showsSender: Bool, isHost: Bool) -> some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            if showsSender {
-                PersonAvatar(person: message.sender, size: 30)
-            } else {
-                Color.clear.frame(width: 30, height: 1)
-            }
-            VStack(alignment: .leading, spacing: 3) {
+        let reactions = reactionGroups(message)
+        let isActive = store.member(message.sender.id, of: eventID)?.isActive() == true
+        let spoken = [
+            EventFormat.time(message.createdAt), isActive ? String.app("Active now") : nil, message.sender.flair,
+            ReactionPills.spoken(reactions),
+        ]
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .bottom, spacing: 8) {
                 if showsSender {
-                    HStack(spacing: 4) {
-                        Text(verbatim: message.sender.displayName)
-                        if isHost { Text("· Host") }
-                        Text(verbatim: "· \(EventFormat.time(message.createdAt))")
-                    }
-                    .font(.rounded(.caption))
-                    .foregroundStyle(Theme.muted)
+                    PersonAvatar(person: message.sender, size: 30)
+                        .activeDot(isActive, size: 9)
+                } else {
+                    Color.clear.frame(width: 30, height: 1)
                 }
-                messageText(message.body, mentions: message.mentions, names: names)
-                    .font(.rounded(.callout))
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 10)
-                    .background(Theme.card, in: .rect(cornerRadius: 20))
+                VStack(alignment: .leading, spacing: 3) {
+                    if showsSender { senderLine(message, isHost: isHost) }
+                    Group {
+                        if let gif = message.gif {
+                            gifBubble(gif)
+                        } else {
+                            messageText(message.body, mentions: message.mentions, names: names)
+                                .font(.rounded(.callout))
+                                .foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 15)
+                                .padding(.vertical, 10)
+                                .background(Theme.card, in: .rect(cornerRadius: 20))
+                        }
+                    }
                     .contentShape(.contextMenuPreview, .rect(cornerRadius: 20))
-                    .contextMenu { messageActions(message) }
+                    .contextMenu {
+                        reactionPalette(message)
+                        messageActions(message)
+                    }
+                }
+                Spacer(minLength: 40)
             }
-            Spacer(minLength: 40)
+            // Past the avatar, which stays beside the bubble.
+            reactionPills(reactions, on: message).padding(.leading, 38)
         }
         .padding(.top, showsSender ? 4 : 0)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: isHost
             ? String.app("\(message.sender.displayName), host: \(message.body)")
             : String.app("\(message.sender.displayName): \(message.body)")))
-        .accessibilityValue(Text(verbatim: EventFormat.time(message.createdAt)))
+        .accessibilityValue(Text(verbatim: spoken.compactMap(\.self).joined(separator: ", ")))
         .accessibilityAddTraits(.isStaticText)
-        .accessibilityActions { messageActions(message) }
+        .accessibilityActions {
+            spokenReactions(message)
+            messageActions(message)
+        }
+    }
+
+    /// "Maya C. [Always early] · Host · 5:42 PM", on two lines when one isn't enough.
+    private func senderLine(_ message: ChatMessage, isHost: Bool) -> some View {
+        let name = HStack(spacing: 5) {
+            Text(verbatim: message.sender.displayName).lineLimit(1).layoutPriority(1)
+            if let flair = message.sender.flair { FlairTag(flair) }
+        }
+        let time = Text(verbatim: EventFormat.time(message.createdAt))
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+                name
+                if isHost { Text("· Host") }
+                Text(verbatim: "· \(EventFormat.time(message.createdAt))")
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                name
+                HStack(spacing: 4) {
+                    if isHost { Text("Host") }
+                    if isHost { Text(verbatim: "·") }
+                    time
+                }
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: message.sender.displayName)
+                if let flair = message.sender.flair { FlairTag(flair) }
+                if isHost { Text("Host") }
+                time
+            }
+        }
+        .font(.rounded(.caption))
+        .foregroundStyle(Theme.muted)
+    }
+
+    /// A GIF, in its own shape within reason.
+    private func gifBubble(_ gif: ChatGIF) -> some View {
+        AnimatedGIF(id: gif.id)
+            .aspectRatio(min(max(CGFloat(gif.width) / CGFloat(gif.height), 0.65), 2.2), contentMode: .fit)
+            .frame(maxWidth: 220)
+            .clipShape(.rect(cornerRadius: 20))
+    }
+
+    // MARK: Reactions (1.2)
+
+    /// Reactions are taken while messages are.
+    private var canReact: Bool {
+        store.hasChatSocial && store.game(eventID)?.isChatOpen() == true
+    }
+
+    private func reactionGroups(_ message: ChatMessage) -> [ReactionPills.Group] {
+        ReactionPills.groups(viewModel.reactions(to: message, in: store), me: store.profile?.id)
+    }
+
+    @ViewBuilder
+    private func reactionPills(_ groups: [ReactionPills.Group], on message: ChatMessage) -> some View {
+        if !groups.isEmpty {
+            ReactionPills(groups: groups, tint: store.game(eventID)?.activity.color ?? Theme.accent) { emoji in
+                viewModel.react(emoji, to: message, in: store)
+            }
+            .disabled(!canReact)
+        }
+    }
+
+    /// The emoji row that opens a message's menu.
+    @ViewBuilder
+    private func reactionPalette(_ message: ChatMessage) -> some View {
+        if canReact {
+            ReactionPalette(mine: viewModel.myReaction(to: message, in: store)) { emoji in
+                viewModel.react(emoji, to: message, in: store)
+            }
+        }
+    }
+
+    /// The same, as VoiceOver actions.
+    @ViewBuilder
+    private func spokenReactions(_ message: ChatMessage) -> some View {
+        if canReact {
+            let mine = viewModel.myReaction(to: message, in: store)
+            ForEach(ChatReaction.choices, id: \.self) { emoji in
+                Button(emoji == mine ? String.app("Remove \(emoji) reaction") : String.app("React with \(emoji)")) {
+                    viewModel.react(emoji, to: message, in: store)
+                }
+            }
+        }
+    }
+
+    /// Who read it and reacted.
+    private func infoButton(_ message: ChatMessage) -> some View {
+        Button("Info", systemImage: "info.circle") { infoTarget = message }
     }
 
     @ViewBuilder
     private func messageActions(_ message: ChatMessage) -> some View {
-        copyButton(message.body)
+        if !viewModel.reactions(to: message, in: store).isEmpty { infoButton(message) }
+        if message.gif == nil { copyButton(message.body) }
         Button("Report message", systemImage: "exclamationmark.bubble") { reportTarget = .message(message) }
         Button("Block \(message.sender.displayName)", systemImage: "nosign", role: .destructive) {
             blockTarget = message.sender
@@ -741,24 +874,37 @@ struct GroupChatView: View {
     /// Your bubble, in the sport's color with ink text; the time sits under the last one of a run. Mentions are
     /// bold in ink, which is what reads on the sport color.
     private func ownMessage(
-        _ body: String, mentions: [UUID], names: [UUID: String], color: Color, time: Date?, sentAt: Date? = nil,
+        _ body: String, message: ChatMessage? = nil, gif: ChatGIF? = nil, mentions: [UUID], names: [UUID: String], color: Color, time: Date?, sentAt: Date? = nil,
         startsRun: Bool = false, isFaded: Bool = false
     ) -> some View {
-        VStack(alignment: .trailing, spacing: 3) {
-            messageText(body, mentions: mentions, names: names)
-                .font(.rounded(.callout))
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(color.opacity(isFaded ? 0.5 : 1), in: .rect(cornerRadius: 20))
-                // Faded over the light page even in dark mode, so the ink on it still reads.
-                .background { if isFaded { RoundedRectangle(cornerRadius: 20).fill(Theme.surface2) } }
-                .inkOnColor()
-                .contentShape(.contextMenuPreview, .rect(cornerRadius: 20))
+        let reactions = message.map(reactionGroups) ?? []
+        let receipt = message.flatMap(receiptText)
+        let spoken = [sentAt.map(EventFormat.time), receipt, ReactionPills.spoken(reactions)]
+        return VStack(alignment: .trailing, spacing: 3) {
+            Group {
+                if let gif = gif ?? message?.gif {
+                    gifBubble(gif)
+                        .opacity(isFaded ? 0.5 : 1)
+                } else {
+                    messageText(body, mentions: mentions, names: names)
+                        .font(.rounded(.callout))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(color.opacity(isFaded ? 0.5 : 1), in: .rect(cornerRadius: 20))
+                        // Faded over the light page even in dark mode, so the ink on it still reads.
+                        .background { if isFaded { RoundedRectangle(cornerRadius: 20).fill(Theme.surface2) } }
+                        .inkOnColor()
+                }
+            }
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: 20))
+            .contextMenu { if let message { ownMenu(message) } }
+            if let message { reactionPills(reactions, on: message) }
             if let time {
-                Text(time, format: .dateTime.hour().minute())
+                Text(verbatim: [EventFormat.time(time), receipt].compactMap(\.self).joined(separator: " · "))
                     .font(.rounded(.caption))
                     .foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.trailing)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -767,14 +913,40 @@ struct GroupChatView: View {
         .padding(.top, startsRun ? 4 : 0)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: String.app("You: \(body)")))
-        .accessibilityValue(Text(verbatim: sentAt.map(EventFormat.time) ?? ""))
+        .accessibilityValue(Text(verbatim: spoken.compactMap(\.self).joined(separator: ", ")))
         .accessibilityAddTraits(.isStaticText)
+        .accessibilityActions {
+            if let message {
+                spokenReactions(message)
+                ownActions(message)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func ownMenu(_ message: ChatMessage) -> some View {
+        reactionPalette(message)
+        ownActions(message)
+    }
+
+    @ViewBuilder
+    private func ownActions(_ message: ChatMessage) -> some View {
+        if store.hasChatSocial { infoButton(message) }
+        if message.gif == nil { copyButton(message.body) }
+    }
+
+    /// "Read by Maya and Sam", under your newest message (1.2).
+    private func receiptText(_ message: ChatMessage) -> String? {
+        guard message.id == viewModel.receiptMessage(in: store)?.id else { return nil }
+        return ChatViewModel.receiptText(
+            for: message, members: store.members(of: eventID), people: store.attendees(of: eventID).map(\.person)
+        )
     }
 
     /// Your message on its way, or one that didn't send: "Not sent · Tap to retry".
     private func pendingMessage(_ pending: ChatViewModel.Pending, names: [UUID: String], color: Color) -> some View {
         VStack(alignment: .trailing, spacing: 3) {
-            ownMessage(pending.body, mentions: pending.mentions, names: names, color: color, time: nil, isFaded: true)
+            ownMessage(pending.body, gif: pending.gif, mentions: pending.mentions, names: names, color: color, time: nil, isFaded: true)
             if let error = pending.error {
                 Label(ChatViewModel.failureText(error), systemImage: "exclamationmark.circle.fill")
                     .font(.rounded(.caption))
@@ -842,7 +1014,8 @@ struct GroupChatView: View {
                     .foregroundStyle(Theme.error)
                     .padding(.horizontal, 14)
             }
-            HStack(alignment: .bottom, spacing: 12) {
+            HStack(alignment: .bottom, spacing: 10) {
+                if store.areGIFsEnabled, gifLibrary?.canSearch == true { gifButton }
                 TextField("Message", text: $viewModel.draft, axis: .vertical)
                     .accessibilityIdentifier("chat-composer")
                     .lineLimit(1...5)
@@ -852,6 +1025,8 @@ struct GroupChatView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .appGlass(in: .rect(cornerRadius: 23))
+                    // A new field when the text size changes: the old one keeps its old height.
+                    .id(typeSize)
                     .onChange(of: viewModel.draft) {
                         if viewModel.draft.count > ChatMessage.bodyLimit {
                             viewModel.draft = String(viewModel.draft.prefix(ChatMessage.bodyLimit))
@@ -891,6 +1066,22 @@ struct GroupChatView: View {
         }
     }
 
+    private var gifButton: some View {
+        Button { showsGIFs = true } label: {
+            Text(verbatim: "GIF")
+                // Fixed, like the circle: at larger sizes it shows big while held.
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 46, height: 46)
+                .contentShape(.circle)
+                .appGlass(in: .circle, interactive: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Send a GIF"))
+        .accessibilityIdentifier("chat-gif")
+        .accessibilityShowsLargeContentViewer { Text(verbatim: "GIF") }
+    }
+
     /// After "@" in the composer: the people you can mention, filtered as you type their first name.
     /// Picking one writes "@Maya C. " into the message.
     private func mentionList(_ people: [PersonSummary]) -> some View {
@@ -907,6 +1098,7 @@ struct GroupChatView: View {
                         Text(verbatim: person.displayName)
                             .font(.rounded(.body, .bold))
                             .foregroundStyle(Theme.ink)
+                        if let flair = person.flair { FlairTag(flair) }
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 12)
@@ -936,6 +1128,30 @@ private extension View {
     func foldColumn(maxWidth: CGFloat = Theme.columnWidth) -> some View {
         modifier(FoldColumn(maxWidth: maxWidth))
     }
+
+    /// A timeline row inside the chat's column: the gutter, then `foldColumn()`'s frames for a
+    /// pane the timeline read once.
+    func timelineColumn(_ pane: ClosedRange<CGFloat>?) -> some View {
+        padding(.horizontal, 19).inFoldColumn(pane, maxWidth: Theme.columnWidth)
+    }
+
+    /// The frames of `foldColumn()`, for a known pane.
+    func inFoldColumn(_ pane: ClosedRange<CGFloat>?, maxWidth: CGFloat) -> some View {
+        frame(maxWidth: maxWidth)
+            .frame(width: pane.map { $0.upperBound - $0.lowerBound })
+            .padding(.leading, pane?.lowerBound ?? 0)
+            .frame(maxWidth: .infinity, alignment: pane == nil ? .center : .leading)
+    }
+}
+
+private extension GeometryProxy {
+    /// The larger side of the fold, across this proxy's own width. Nil when the screen is flat.
+    nonisolated var foldPane: ClosedRange<CGFloat>? {
+        guard let fold = activeFold else { return nil }
+        let side = CGRect(origin: .zero, size: size).pane(avoiding: fold)
+        // A crease running side to side leaves the full width: nothing to move.
+        return side.width < size.width ? side.minX...side.maxX : nil
+    }
 }
 
 private struct FoldColumn: ViewModifier {
@@ -946,15 +1162,7 @@ private struct FoldColumn: ViewModifier {
     func body(content: Content) -> some View {
         // The same chain either way, so a fold coming or going doesn't reset the composer's focus.
         content
-            .frame(maxWidth: maxWidth)
-            .frame(width: pane.map { $0.upperBound - $0.lowerBound })
-            .padding(.leading, pane?.lowerBound ?? 0)
-            .frame(maxWidth: .infinity, alignment: pane == nil ? .center : .leading)
-            .onGeometryChange(for: ClosedRange<CGFloat>?.self) { proxy in
-                guard let fold = proxy.activeFold else { return nil }
-                let side = CGRect(origin: .zero, size: proxy.size).pane(avoiding: fold)
-                // A crease running side to side leaves the full width: nothing to move.
-                return side.width < proxy.size.width ? side.minX...side.maxX : nil
-            } action: { pane = $0 }
+            .inFoldColumn(pane, maxWidth: maxWidth)
+            .onGeometryChange(for: ClosedRange<CGFloat>?.self) { $0.foldPane } action: { pane = $0 }
     }
 }

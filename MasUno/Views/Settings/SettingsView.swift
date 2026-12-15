@@ -100,6 +100,7 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens iPhone Settings")
+                    if store.profile?.sharesActivity != nil { activitySwitch }
                     if leaderboardOptIn != nil { leaderboardSwitch }
                     NavigationLink(value: Route.blockedPeople) {
                         row("Blocked people", subtitle: Text(blockedSubtitle), systemImage: "nosign", color: Color(.person5).opacity(0.5))
@@ -344,6 +345,31 @@ struct SettingsView: View {
         guard showsBuildNumber else { return AppConfig.currentVersion }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
         return "\(AppConfig.currentVersion) (\(build))"
+    }
+
+    /// "Read receipts and last active" (1.2). Off works both ways, so the subtitle says so.
+    private var activitySwitch: some View {
+        Toggle(isOn: Binding(
+            get: { store.profile?.sharesActivity ?? true },
+            set: { on in Task { await store.setActivitySharing(on) } }
+        )) {
+            HStack(spacing: 14) {
+                IconTile(systemImage: "eye", color: Color(.person4).opacity(0.45))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Read receipts and last active")
+                        .font(.rounded(.body))
+                        .foregroundStyle(Theme.ink)
+                    Text("When it's off, you won't see other people's either")
+                        .font(.rounded(.footnote))
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+        }
+        .tint(Theme.accent)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(minHeight: 58)
+        .accessibilityIdentifier("activity-sharing")
     }
 
     /// "Show me on the leaderboard" (props, 1.0). Off by default; your own rank shows either way.

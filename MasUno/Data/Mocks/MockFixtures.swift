@@ -157,7 +157,7 @@ enum MockFixtures {
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000099")!,
             firstName: pick("Emilio", shot: "Andrea"), lastName: pick("Garza", shot: "Villarreal"), gradYear: 2029, university: tec,
             interests: [activity("basketball"), activity("soccer"), activity("tennis")],
-            chatRulesAcceptedAt: now.addingTimeInterval(-24 * 3600)
+            chatRulesAcceptedAt: now.addingTimeInterval(-24 * 3600), sharesActivity: true
         )
         let all = [alex, priya, diego, sam, maya, ricardo, nina]
         var games: [Game] = []

@@ -213,6 +213,12 @@ def main():
             update public.app_config set value='true' where key='push_enabled';
             commit;
         """)
+        # claim_notifications(1) takes the oldest due row of anyone, so another recipient's queued
+        # notification (seed data, for one) would be claimed in place of these fixtures.
+        assert sql(f"""select count(*) from private.notification_outbox
+            where user_id <> '{USER}' and sent_at is null and dropped is null;""") == "0", (
+            "Claim tests need an empty outbox: run them on a freshly reset local database"
+        )
         ordered_claim_cannot_skip_an_earlier_locked_row()
         overlapping_claims_share_a_budget()
         once_only_unique_violation_does_not_arm_resend()

@@ -16,6 +16,10 @@ nonisolated struct Profile: Identifiable, Hashable, Sendable {
     var joinLockedUntil: Date?
     /// Strikes in the last 24 hours: leaves soon after joining.
     var joinStrikes = 0
+    /// The tag others see beside your name (1.2).
+    var flair: String?
+    /// "Read receipts and last active" in Settings (1.2). Nil on a server from before it.
+    var sharesActivity: Bool?
 
     var fullName: String { "\(firstName) \(lastName)" }
 
@@ -23,7 +27,7 @@ nonisolated struct Profile: Identifiable, Hashable, Sendable {
     var summary: PersonSummary {
         PersonSummary(
             id: id, firstName: firstName, lastInitial: String(lastName.prefix(1)).uppercased(), gradYear: gradYear,
-            isBetaTester: isBetaTester
+            isBetaTester: isBetaTester, flair: flair
         )
     }
 }
@@ -101,7 +105,7 @@ extension ProfileInput {
 
     /// The parts of Make it yours and Edit profile that can have a problem, in screen order.
     enum Field: Hashable, CaseIterable {
-        case firstName, lastName, interests
+        case firstName, lastName, flair, interests
     }
 
     /// Class years to pick from: this year through six years out.

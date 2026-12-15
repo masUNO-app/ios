@@ -46,6 +46,7 @@ struct ContentView: View {
         .environment(appearance)
         .environment(\.locale, language.locale)
         .environment(\.currentUserID, store.profile?.id)
+        .environment(\.gifLibrary, services.gifs)
         .environment(\.viewerCampus, store.campus?.shortName)
         .environment(\.viewerCountry, store.campus?.country)
         .tint(Theme.accent)
@@ -81,6 +82,12 @@ struct ContentView: View {
                 }
             }
         }
+        // "Last active" (1.2): only while the app is open, signed in and sharing.
+        .task(id: Heartbeat(isActive: scenePhase == .active && appViewModel.session == .signedIn,
+                            session: store.sessionID, shares: store.profile?.sharesActivity == true)) {
+            guard scenePhase == .active, appViewModel.session == .signedIn else { return }
+            await store.heartbeat()
+        }
         .onChange(of: language.language) { _, _ in
             services.push.registerCategories()
             Task { await services.push.refreshRegistration(force: true) }
@@ -115,6 +122,12 @@ struct ContentView: View {
                 accountCard(prompt)
             }
         }
+    }
+
+    private struct Heartbeat: Hashable {
+        let isActive: Bool
+        let session: UUID
+        let shares: Bool
     }
 
     private func accountCard(_ prompt: AppViewModel.AccountPrompt) -> some View {
@@ -164,6 +177,7 @@ struct ContentView: View {
         appViewModel.push?.onRefreshGame = { id in Task { await store.loadGame(id) } }
         await appViewModel.start()
         store.isChatEnabled = appViewModel.config.chatEnabled
+        store.areGIFsEnabled = appViewModel.config.gifsEnabled
         #if DEBUG
         appViewModel.applyDebugSession(mock: services.mock)
         if UserDefaults.standard.string(forKey: "screen")?.hasPrefix("guest") == true {

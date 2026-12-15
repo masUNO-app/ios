@@ -207,6 +207,11 @@ The 1.1 checks against the compliance list ([mjmirza/app-store-compliance](https
 - **No dead ends (2.1).** A locked plan's button is disabled, with a caption saying why. Push alerts for plans you can't join are dropped on the server.
 - **iPhone Duo.** The new buttons are one line that shrinks to fit (`CampusOnlyButton`). The new switches reuse the existing card style. `OnlineMapUITests` checks the locked lobby on the Duo.
 
+**1.2 (chat).** To settle before upload:
+
+- **GIPHY.** Searching or showing GIFs sends the search words and the phone's address to GIPHY, with no account details. Say so in the privacy policy, and review **Search History** in App Privacy. The app asks for GIFs rated PG or lower.
+- **Last active.** The server keeps when each person last opened the app and read each chat. Review **Product Interaction** in App Privacy and add it to the policy.
+
 ### App Privacy (derived from what the code sends)
 
 Collected: **Yes**. Tracking: **No** (no ads SDK, no IDFA, no `AppTrackingTransparency`; the manifest has `NSPrivacyTracking = false`).
