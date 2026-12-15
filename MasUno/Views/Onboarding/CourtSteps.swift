@@ -103,7 +103,7 @@ struct AllSetStep: View {
     }
 }
 
-/// "Bring your crew": friends skip the waitlist with your invite code.
+/// "Bring your crew": anyone with a school email can join, so share masUNO.
 private struct CrewCard: View {
     var invite: Invite
 
@@ -119,7 +119,7 @@ private struct CrewCard: View {
                 Text("Bring your crew")
                     .font(.rounded(.headline, .bold))
                     .foregroundStyle(Theme.ink)
-                Text("Friends skip the waitlist with your invite code")
+                Text("Anyone with a school email can join masUNO")
                     .font(.rounded(.footnote))
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -134,7 +134,7 @@ private struct CrewCard: View {
                     .background(Theme.accent, in: .capsule)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text("Share invite code"))
+            .accessibilityLabel(Text("Share masUNO"))
         }
         .padding(16)
         .background(Theme.accentSoft, in: .rect(cornerRadius: Theme.Radius.card))
@@ -142,7 +142,7 @@ private struct CrewCard: View {
 
     /// The same message as Me › Invites.
     private var shareMessage: String {
-        let message = String.app("Skip the masUNO waitlist with my invite code \(invite.displayCode)")
+        let message = String.app("Join me on masUNO! Sign up with your school email")
         guard let url = AppConfig.inviteURL else { return message + "." }
         return message + ": " + url.absoluteString
     }

@@ -212,8 +212,8 @@ final class OnboardingViewModel {
 
     /// Under "Make it official".
     var makeItOfficialMessage: LocalizedStringKey {
-        if let campus { return "Use your \(campus.shortName) email (@\(campus.emailDomain)). Got a friend's invite code? You skip the waitlist." }
-        return "Use your school email. Got a friend's invite code? You skip the waitlist."
+        if let campus { return "Use your \(campus.shortName) email (@\(campus.emailDomain)). Anyone with one can join." }
+        return "Use your school email. Anyone with one can join."
     }
 
     /// Under "You're #12 in line".
@@ -434,7 +434,7 @@ final class OnboardingViewModel {
             } else if let campus = open.first {
                 await app.browseAsGuest(campus: campus, store: store)
             } else {
-                guestBrowseError = String.app("Browsing isn't open on any campus yet. Create an account to join the wait.")
+                guestBrowseError = String.app("Browsing isn't open on any campus yet. Create an account with your school email instead.")
             }
         } catch {
             guestBrowseError = (error as? DomainError ?? .offline).message

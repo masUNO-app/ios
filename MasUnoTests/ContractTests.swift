@@ -1821,24 +1821,22 @@ struct InviteTests {
         #expect(model.path == [.pending])
     }
 
-    @Test func gameInviteMessageCarriesAnUnusedCode() {
+    /// Sign-up is open from 1.2: a game invite no longer offers a code or mentions a waitlist.
+    @Test func gameInviteMessageHasNoCodeOrWaitlist() {
         let game = MockFixtures.world(now: .now).games[0]
-        let plain = EventDetailViewModel.inviteMessage(for: game)
-        #expect(!plain.contains("invite code"))
-
-        let used = Invite(code: "AAAABBBB", createdAt: .now, redeemedAt: .now)
-        let free = Invite(code: "PLAY4NWE", createdAt: .now)
-        #expect(EventDetailViewModel.inviteMessage(for: game, invites: [used]) == plain)
-        #expect(EventDetailViewModel.inviteMessage(for: game, invites: [used, free]) == plain + " Use my invite code PLAY-4NWE to skip the waitlist.")
+        let message = EventDetailViewModel.inviteMessage(for: game)
+        #expect(message.hasPrefix("Join me for \(game.title)"))
+        #expect(!message.contains("invite code"))
+        #expect(!message.contains("waitlist"))
     }
 
-    @Test func meOfferTitleCountsUnusedCodes() {
+    @Test func meOfferTitleDoesNotCountCodes() {
         let model = MeViewModel()
         let used = Invite(code: "AAAABBBB", createdAt: .now, redeemedAt: .now)
         let free = Invite(code: "PLAY4NWE", createdAt: .now)
         #expect(model.inviteTitle(for: []) == "Invite friends")
         #expect(model.inviteTitle(for: [used]) == "Invite friends")
-        #expect(model.inviteTitle(for: [used, free, free]) == "Invite friends · 2 left")
+        #expect(model.inviteTitle(for: [used, free, free]) == "Invite friends")
     }
 
     @Test func anEmptyCodeDoesNothing() async {
