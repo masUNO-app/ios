@@ -106,7 +106,7 @@ select ok(pg_temp.hook('uma@uic.edu') = '{}'::jsonb, 'but existing campuses aren
 update public.app_config set value = 'true' where key = 'auto_open_school_domains';
 
 -- The website's waitlist follows the same rule.
-select isnt(public.waitlist_join('test-waitlist-secret-0123456789abcdef', 'pat@bu.edu', now(), 'website') ->> 'status',
+select isnt(public.waitlist_join('test-waitlist-secret-0123456789abcdef', 'pat@ucsd.edu', now(), 'website') ->> 'status',
     'not_school', 'the website takes a new school''s student into the line');
 select is(public.waitlist_join('test-waitlist-secret-0123456789abcdef', 'liz@ucl.ac.uk', now(), 'website') ->> 'status',
     'not_school', 'but not a school outside the US and Mexico');
