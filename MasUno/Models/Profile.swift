@@ -58,7 +58,7 @@ nonisolated enum JoinLockout {
     /// Whether leaving `game` now would be a strike, as far as the app can tell. It can't see a
     /// host's change from here, so it may warn when the server wouldn't count it.
     static func isStrike(leaving game: Game, now: Date = .now) -> Bool {
-        guard game.myRole == .player, !game.isCancelled, let joined = game.myJoinedAt else { return false }
+        guard game.canLeave, !game.isCancelled, let joined = game.myJoinedAt else { return false }
         return now.timeIntervalSince(joined) < strikeWindow
     }
 

@@ -142,7 +142,7 @@ struct EventDetailView: View {
         .leaveGameDialog($viewModel.leaving)
         .farAwayJoinDialog($viewModel.farAway) { _ in viewModel.join(in: store) }
         .cancelGameDialog($viewModel.cancelling)
-        .sensoryFeedback(.success, trigger: state == .going)
+        .sensoryFeedback(.success, trigger: state == .going || (state == .hosting && event.isOpenPlan))
         .onChange(of: state) { old, new in
             if let message = viewModel.joinAnnouncement(from: old, to: new, for: event) { Announce.post(message) }
         }
@@ -221,7 +221,9 @@ struct EventDetailView: View {
                 .buttonStyle(.plain)
                 .padding(.vertical, -13)
             }
-            if let detail = viewModel.detail(for: event, chatEnabled: store.isChatEnabled) {
+            if let detail = viewModel.detail(
+                for: event, chatEnabled: store.isChatEnabled, hasJoinInfo: store.joinInfoByGame[event.id] != nil
+            ) {
                 Text(verbatim: detail)
                     .font(.rounded(.subheadline))
                     .foregroundStyle(Theme.mutedLarge)
@@ -234,7 +236,8 @@ struct EventDetailView: View {
     /// "Alex says": the host's note, next to their token.
     private func hostNote(_ notes: String, event: Game) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            PersonAvatar(person: event.host, size: 34)
+            // An open plan's note isn't its host's.
+            if !event.isOpenPlan { PersonAvatar(person: event.host, size: 34) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: viewModel.noteLabel(for: event))
                     .font(.rounded(.footnote, .bold))
@@ -378,6 +381,12 @@ struct EventDetailView: View {
                         .multilineTextAlignment(.leading)
                 }
                 .buttonStyle(.plain)
+            } else if let waiting = viewModel.waitingForCode(event) {
+                detailRow("number") {
+                    Text(verbatim: waiting)
+                        .font(.rounded(.footnote))
+                        .foregroundStyle(Theme.mutedLarge)
+                }
             }
         } else if event.place.isVirtual, state == .open || state == .full, !event.hidesPeople, !store.isClosedToMe(event) {
             detailRow("lock") {
@@ -436,23 +445,34 @@ struct EventDetailView: View {
                 if !event.place.isVirtual {
                     Button("Open in Maps", systemImage: "arrow.up.forward.square") { viewModel.openInMaps(event) }
                 }
-                Button("Cancel plan", systemImage: "xmark.circle", role: .destructive) {
-                    viewModel.cancelling = event
+                if event.isOpenPlan {
+                    if AppConfig.inviteURL != nil {
+                        Button("Invite a friend", systemImage: "square.and.arrow.up") { viewModel.showsInvite = true }
+                    }
+                    leavePlanButton(event)
+                } else {
+                    Button("Cancel plan", systemImage: "xmark.circle", role: .destructive) {
+                        viewModel.cancelling = event
+                    }
                 }
             case .going:
                 if !event.place.isVirtual {
                     Button("Open in Maps", systemImage: "arrow.up.forward.square") { viewModel.openInMaps(event) }
                 }
                 reportGameButton(event)
-                Button("Leave plan", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                    viewModel.leaving = event
-                }
+                leavePlanButton(event)
             default:
                 if !event.place.isVirtual {
                     Button("Open in Maps", systemImage: "arrow.up.forward.square") { viewModel.openInMaps(event) }
                 }
                 reportGameButton(event)
             }
+        }
+    }
+
+    private func leavePlanButton(_ event: Game) -> some View {
+        Button("Leave plan", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+            viewModel.leaving = event
         }
     }
 
@@ -509,6 +529,22 @@ struct EventDetailView: View {
                     // Hidden until `AppConfig.appStoreID` is set (N27).
                     if canInvite {
                         Button("Invite a friend") { viewModel.showsInvite = true }
+                            .pill(.secondary)
+                    }
+                }
+            case .hosting where event.isOpenPlan:
+                PillPair {
+                    if store.joinInfoByGame[event.id] == nil {
+                        Button("Add party code") { appViewModel.presentGameForm(editing: event.id) }
+                            .pill(.primary)
+                        Button("Open group chat") { appViewModel.path.append(.chat(event.id)) }
+                            .pill(.secondary)
+                            .accessibilityIdentifier("detail-open-chat")
+                    } else {
+                        Button("Open group chat") { appViewModel.path.append(.chat(event.id)) }
+                            .pill(.primary)
+                            .accessibilityIdentifier("detail-open-chat")
+                        Button("Edit details") { appViewModel.presentGameForm(editing: event.id) }
                             .pill(.secondary)
                     }
                 }

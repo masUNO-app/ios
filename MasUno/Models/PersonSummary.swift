@@ -13,6 +13,9 @@ nonisolated struct PersonSummary: Identifiable, Hashable, Sendable {
     /// The tag shown beside their name (1.2). Chat messages, Who's going and your own profile carry it.
     var flair: String?
 
+    /// The house account that posts weekly open plans (`private.house_accounts`). Nobody signs in as it.
+    static let houseID = UUID(uuidString: "5e000000-0000-4000-8000-000000000001")!
+
     /// Someone a guest isn't shown: names stay with verified students (SPEC §8.8, `guest_games`).
     static let hidden = PersonSummary(id: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)), firstName: "", lastInitial: "", gradYear: 0)
 

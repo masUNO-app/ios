@@ -152,6 +152,55 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         games[index].goingCount = roster.count
     }
 
+    /// masUNO posts an online weekly open plan with nobody in it. `others` join first, so the first
+    /// of them hosts.
+    @discardableResult
+    func postOpenPlan(others: [PersonSummary] = []) -> UUID {
+        let id = MockFixtures.GameID.openPlan
+        let start = now.addingTimeInterval(26 * 3600)
+        let house = PersonSummary(id: PersonSummary.houseID, firstName: "masUNO", lastInitial: "T", gradYear: 2026)
+        games.append(Game(
+            id: id, host: others.first ?? house, activity: MockFixtures.activity("valorant"), title: "Valorant 5-stack",
+            startsAt: start, durationMinutes: 60, endsAt: start.addingTimeInterval(3600), capacity: 5,
+            goingCount: others.count, notes: "Open to every school. Say hi in the chat to set up the lobby.",
+            place: .virtual(at: signInCampus.center), autoRepost: true, createdAt: now, hasBlockedAttendee: false,
+            isOpenPlan: true
+        ))
+        for (index, person) in others.enumerated() {
+            people[person.id] = person
+            attendees[id, default: []].append(Attendee(
+                person: person, role: index == 0 ? .host : .player, joinedAt: now.addingTimeInterval(Double(index - 60) * 60)
+            ))
+        }
+        announceGameChange([id])
+        return id
+    }
+
+    /// Someone else joins from their own phone.
+    func simulateJoin(_ person: PersonSummary, id: UUID) {
+        guard let index = games.firstIndex(where: { $0.id == id }), !games[index].isFull else { return }
+        people[person.id] = person
+        games[index].goingCount += 1
+        attendees[id, default: []].append(Attendee(person: person, role: .player, joinedAt: now))
+        assignOpenHost(index)
+        announceGameChange([id])
+    }
+
+    /// Like `private.assign_open_host`: an open plan with no host goes to whoever joined first, or
+    /// back to masUNO, and the last host's code goes with them.
+    private func assignOpenHost(_ index: Int) {
+        let id = games[index].id
+        guard games[index].isOpenPlan, attendees[id]?.contains(where: { $0.role == .host }) != true else { return }
+        joinInfo[id] = nil
+        guard let next = attendees[id]?.indices.min(by: { attendees[id]![$0].joinedAt < attendees[id]![$1].joinedAt }) else {
+            games[index].host = PersonSummary(id: PersonSummary.houseID, firstName: "masUNO", lastInitial: "T", gradYear: 2026)
+            return
+        }
+        attendees[id]![next].role = .host
+        games[index].host = attendees[id]![next].person
+        if games[index].host.id == me.id { games[index].myRole = .host }
+    }
+
     /// Another player leaves, firing auto-repost if the game was full.
     /// When the roster matches the count, that player comes off Who's going too.
     func simulateDropOut(id: UUID) {
@@ -727,7 +776,7 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         try validate(draft, checksTime: true)
         let draft = stored(draft)
         let hosted = games.filter { $0.myRole == .host && !$0.isCancelled && !$0.hasEnded(now: now) }
-        guard hosted.count < GameDraft.maxUpcomingHosted else { throw DomainError.limitReached }
+        guard hosted.filter({ !$0.isOpenPlan }).count < GameDraft.maxUpcomingHosted else { throw DomainError.limitReached }
 
         var game = Game(
             id: UUID(), host: me, activity: draft.activity, title: draft.title,
@@ -759,6 +808,11 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         if old.isCancelled { throw DomainError.cancelled }
         if old.hasEnded(now: now) { throw DomainError.ended }
         guard draft.capacity >= old.goingCount else { throw DomainError.capacityBelowGoing }
+        if old.isOpenPlan {
+            var allowed = GameDraft(old)
+            allowed.notes = draft.notes
+            guard draft == allowed else { throw DomainError.notAllowed }
+        }
         // Only a new start time is checked: a game in progress can still fix its meet-up spot.
         try validate(draft, checksTime: draft.startsAt != old.startsAt)
         let draft = stored(draft)
@@ -797,6 +851,7 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         guard games[index].myRole == .host else { throw DomainError.notAllowed }
         if games[index].isCancelled { return games[index] }
         if games[index].hasEnded(now: now) { throw DomainError.ended }
+        if games[index].isOpenPlan { return try await leaveGame(id: id) }
         games[index].cancelledAt = now
         log(.cancelled, id, actor: me)
         announceGameChange([id])
@@ -825,6 +880,7 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         games[index].myRole = .player
         games[index].myJoinedAt = now
         attendees[id, default: []].append(Attendee(person: me, role: .player, joinedAt: now))
+        assignOpenHost(index)
         log(.joined, id, actor: me)
         announceGameChange([id])
         return decorated(games[index])
@@ -913,7 +969,7 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         try await beginWrite()
         let index = try writableIndex(id)
         let game = games[index]
-        if game.myRole == .host { throw DomainError.notAllowed }
+        if game.myRole == .host, !game.isOpenPlan { throw DomainError.notAllowed }
         if game.hasEnded(now: now) { throw DomainError.ended }
         if game.myRole == nil { return decorated(game) }
 
@@ -921,6 +977,7 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
         games[index].myRole = nil
         games[index].myJoinedAt = nil
         attendees[id]?.removeAll { $0.id == me.id }
+        assignOpenHost(index)
         if game.isFull, game.autoRepost, !game.isCancelled { games[index].repostedAt = now }
         log(.left, id, actor: me)
         if let joined = game.myJoinedAt, now.timeIntervalSince(joined) < JoinLockout.strikeWindow, !game.isCancelled,

@@ -42,3 +42,50 @@ final class JoinInfoUITests: XCTestCase {
         XCTAssertTrue(details.exists, "The round night's Discord")
     }
 }
+
+/// An online weekly open plan: join first, add the code, then leave without cancelling it.
+final class OpenPlanUITests: XCTestCase {
+    @MainActor
+    func testFirstToJoinAddsTheCodeAndCanLeave() {
+        continueAfterFailure = false
+        let app = UITestApp.launch(screen: "detail-open-plan", ["-esports", "YES"])
+        defer { app.terminate() }
+
+        assertHittable(app.buttons["detail-count-me-in"], "Count me in")
+        app.buttons["detail-count-me-in"].tap()
+        // The notifications prompt after a first join.
+        assertHittable(app.buttons["Not now"], "The notifications prompt")
+        app.buttons["Not now"].tap()
+        assertHittable(app.buttons["Add party code"], "The new host is asked for the code")
+        keepScreenshot("open-plan-host")
+        app.buttons["Add party code"].tap()
+
+        let field = app.descendants(matching: .any)["join-info-field"].firstMatch
+        assertHittable(field, "The code field")
+        XCTAssertFalse(app.descendants(matching: .any)["game-name-field"].exists, "The name isn't theirs to change")
+        keepScreenshot("open-plan-form")
+        field.tap()
+        field.typeText("Party 7XK2")
+        app.buttons["Save changes"].tap()
+
+        assertHittable(app.buttons["Edit details"], "The code is saved")
+        app.buttons["Edit details"].tap()
+        assertHittable(app.buttons["Leave plan"], "Leave, not Cancel")
+        XCTAssertFalse(app.buttons["Cancel plan"].exists)
+        app.buttons["Leave plan"].tap()
+        let message = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "next person to join hosts")).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 10), "Leaving says what happens to the plan")
+        keepScreenshot("open-plan-leave")
+        // The dialog's, not the form's behind it.
+        app.alerts.buttons["Leave plan"].tap()
+        assertHittable(app.buttons["detail-count-me-in"], "Out, and the plan is still on")
+    }
+
+    @MainActor
+    private func keepScreenshot(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}

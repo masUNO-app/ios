@@ -1405,16 +1405,16 @@ struct LiveGameContractTests {
         let campus = UUID()
         let row: GameCardRow = try decode(card.replacingOccurrences(
             of: "\"has_blocked_attendee\":false",
-            with: "\"has_blocked_attendee\":false,\"host_school\":\"IIT\",\"host_campus_id\":\"\(campus.uuidString)\",\"campus_only\":true"
+            with: "\"has_blocked_attendee\":false,\"host_school\":\"IIT\",\"host_campus_id\":\"\(campus.uuidString)\",\"campus_only\":true,\"is_open_plan\":true"
         ))
         let game = row.game(activity: catalog.activity(slug:))
-        #expect(game.hostCampusID == campus && game.campusOnly)
+        #expect(game.hostCampusID == campus && game.campusOnly && game.isOpenPlan)
         // Said at the host's own school too, so the host sees it's on.
         #expect(game.hostLine(viewerCampus: "IIT") == "IIT only · Padel · Hosted by Sofía M.")
         #expect(game.campusOnlyLabel == "IIT students only")
         // A server from before campus-only plans sends neither: an ordinary plan.
         let old = (try decode(card) as GameCardRow).game(activity: catalog.activity(slug:))
-        #expect(old.hostCampusID == nil && !old.campusOnly)
+        #expect(old.hostCampusID == nil && !old.campusOnly && !old.isOpenPlan)
     }
 
     @Test func onlineMapPlacesDecode() throws {

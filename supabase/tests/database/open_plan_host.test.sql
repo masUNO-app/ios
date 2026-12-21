@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(37);
+select plan(39);
 
 create function pg_temp.act_as(p_user uuid) returns void language sql as $$
     select set_config('request.jwt.claim.sub', coalesce(p_user::text, ''), true)
@@ -40,6 +40,8 @@ $$;
 set local role authenticated;
 -- In person: still no host.
 select pg_temp.act_as(pg_temp.u(1));
+select is((select is_open_plan from public.game_cards where id = pg_temp.g()), true, 'the app is told it''s an open plan');
+select is((select is_open_plan from public.game_cards where id = pg_temp.g('Open Soccer')), false, 'an in-person one isn''t flagged');
 select is((select my_role::text from public.join_game(pg_temp.g('Open Soccer'))), 'player', 'an in-person open plan keeps no host');
 
 -- The first to join hosts.

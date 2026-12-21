@@ -8,6 +8,8 @@ struct GameFormSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel: GameFormViewModel
     @State private var cancelling: Game?
+    /// An open plan's host leaves instead: the plan goes on without them.
+    @State private var leaving: Game?
     /// Opened from "Host one" on the Online view.
     private let startsOnline: Bool
     @State private var picksLocation = false
@@ -88,6 +90,7 @@ struct GameFormSheet: View {
         }
         .sheetChrome()
         .cancelGameDialog($cancelling) { dismiss() }
+        .leaveGameDialog($leaving) { dismiss() }
         .task { await viewModel.loadJoinInfo(from: store) }
         // Kinds' copy and switches (round nights) come from the server's catalog.
         .onChange(of: store.activityCatalog.kinds, initial: true) { _, kinds in
@@ -113,92 +116,66 @@ struct GameFormSheet: View {
                 SheetHeader(title: Text(viewModel.title), subtitle: Text(viewModel.subtitle)) { dismiss() }
                     .padding(.bottom, 2)
 
-                // Type to find any sport or game; picking one sets the kind (Sports, Esports).
-                ActivityField(
-                    selection: $viewModel.sport.animation(.snappy),
-                    activities: store.postableActivities,
-                    groups: store.grouped(store.postableActivities)
-                )
-
-                FieldBox(
-                    "What's the plan?", text: $viewModel.name,
-                    prompt: Text(verbatim: viewModel.kind.titlePlaceholder),
-                    error: viewModel.nameError, isFocused: focus == .name
-                ) { field in
-                    field
-                        .textInputAutocapitalization(.sentences)
-                        .focused($focus, equals: .name)
-                        .accessibilityFocused($errorFocus, equals: .name)
-                        .accessibilityIdentifier("game-name-field")
-                }
-
-                schedule
-
-                if viewModel.supportsVirtual {
-                    Picker("Where", selection: $viewModel.isVirtual.animation(.snappy)) {
-                        Text("In person").tag(false)
-                        Text("Virtual").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("virtual-picker")
-                }
-
-                if viewModel.usesVirtual {
-                    virtualCard
-                } else {
-                    locationCard
+                if !viewModel.isAssignedHost {
+                    // Type to find any sport or game; picking one sets the kind (Sports, Esports).
+                    ActivityField(
+                        selection: $viewModel.sport.animation(.snappy),
+                        activities: store.postableActivities,
+                        groups: store.grouped(store.postableActivities)
+                    )
 
                     FieldBox(
-                        "Meet-up spot (optional)", text: $viewModel.meetUpSpot, prompt: Text("e.g. By the big tree outside the library"),
-                        error: viewModel.meetUpError, isFocused: focus == .meetUp
+                        "What's the plan?", text: $viewModel.name,
+                        prompt: Text(verbatim: viewModel.kind.titlePlaceholder),
+                        error: viewModel.nameError, isFocused: focus == .name
                     ) { field in
                         field
-                            .focused($focus, equals: .meetUp)
-                            .accessibilityFocused($errorFocus, equals: .meetUp)
+                            .textInputAutocapitalization(.sentences)
+                            .focused($focus, equals: .name)
+                            .accessibilityFocused($errorFocus, equals: .name)
+                            .accessibilityIdentifier("game-name-field")
+                    }
+
+                    schedule
+
+                    if viewModel.supportsVirtual {
+                        Picker("Where", selection: $viewModel.isVirtual.animation(.snappy)) {
+                            Text("In person").tag(false)
+                            Text("Virtual").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("virtual-picker")
+                    }
+
+                    if viewModel.usesVirtual {
+                        virtualCard
+                    } else {
+                        locationCard
+
+                        FieldBox(
+                            "Meet-up spot (optional)", text: $viewModel.meetUpSpot, prompt: Text("e.g. By the big tree outside the library"),
+                            error: viewModel.meetUpError, isFocused: focus == .meetUp
+                        ) { field in
+                            field
+                                .focused($focus, equals: .meetUp)
+                                .accessibilityFocused($errorFocus, equals: .meetUp)
+                        }
                     }
                 }
 
-                // Online and in person: a Discord or WhatsApp invite opens from the plan (1.1.1).
-                FieldBox(
-                    "Group chat link or party code (optional)", text: $viewModel.joinInfo,
-                    prompt: Text("e.g. discord.gg/abc123 or party code 7XK2"),
-                    error: viewModel.joinInfoError, hint: "Only players who join see this.", isFocused: focus == .joinInfo
-                ) { field in
-                    field
-                        .focused($focus, equals: .joinInfo)
-                        .accessibilityFocused($errorFocus, equals: .joinInfo)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .accessibilityIdentifier("join-info-field")
-                }
+                joinInfoField
 
-                playersCard
+                if !viewModel.isAssignedHost {
+                    playersCard
 
-                if viewModel.supportsRotation { rotationCard }
+                    if viewModel.supportsRotation { rotationCard }
 
-                Toggle(isOn: $viewModel.autoRepost) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Auto-repost")
-                            .font(.rounded(.body, .bold))
-                            .foregroundStyle(Theme.ink)
-                        Text("If someone drops out, we'll bump your plan back to the top of the map.")
-                            .font(.rounded(.caption))
-                            .foregroundStyle(Theme.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .tint(Theme.accent)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .cardSurface(radius: Theme.Radius.field)
-
-                if let school = store.campus?.shortName {
-                    Toggle(isOn: $viewModel.campusOnly) {
+                    Toggle(isOn: $viewModel.autoRepost) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("Only \(school) students")
+                            Text("Auto-repost")
                                 .font(.rounded(.body, .bold))
                                 .foregroundStyle(Theme.ink)
-                            Text("Everyone can see it, but only students at \(school) can join.")
+                            Text("If someone drops out, we'll bump your plan back to the top of the map.")
                                 .font(.rounded(.caption))
                                 .foregroundStyle(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -208,7 +185,25 @@ struct GameFormSheet: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .cardSurface(radius: Theme.Radius.field)
-                    .accessibilityIdentifier("campus-only-toggle")
+
+                    if let school = store.campus?.shortName {
+                        Toggle(isOn: $viewModel.campusOnly) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Only \(school) students")
+                                    .font(.rounded(.body, .bold))
+                                    .foregroundStyle(Theme.ink)
+                                Text("Everyone can see it, but only students at \(school) can join.")
+                                    .font(.rounded(.caption))
+                                    .foregroundStyle(Theme.muted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .tint(Theme.accent)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .cardSurface(radius: Theme.Radius.field)
+                        .accessibilityIdentifier("campus-only-toggle")
+                    }
                 }
 
                 notes
@@ -233,7 +228,10 @@ struct GameFormSheet: View {
                 WorkingButton(verbatim: viewModel.saveButtonTitle, isWorking: viewModel.isSaving) { save() }
                     .keyboardShortcut(.defaultAction) // Return on a hardware keyboard (A11Y-20).
 
-                if let editing = viewModel.editing {
+                if let editing = viewModel.editing, viewModel.isAssignedHost {
+                    Button("Leave plan") { leaving = editing }
+                        .pill(.quietDestructive)
+                } else if let editing = viewModel.editing {
                     Button("Cancel plan") { cancelling = editing }
                         .pill(.quietDestructive)
                 }
@@ -243,6 +241,24 @@ struct GameFormSheet: View {
             .padding(.bottom, 8)
             // Solid so the fields don't show through the buttons.
             .background(Theme.background)
+        }
+    }
+
+    /// Online and in person: a Discord or WhatsApp invite opens from the plan (1.1.1).
+    private var joinInfoField: some View {
+        @Bindable var viewModel = viewModel
+
+        return FieldBox(
+            "Group chat link or party code (optional)", text: $viewModel.joinInfo,
+            prompt: Text("e.g. discord.gg/abc123 or party code 7XK2"),
+            error: viewModel.joinInfoError, hint: "Only players who join see this.", isFocused: focus == .joinInfo
+        ) { field in
+            field
+                .focused($focus, equals: .joinInfo)
+                .accessibilityFocused($errorFocus, equals: .joinInfo)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .accessibilityIdentifier("join-info-field")
         }
     }
 

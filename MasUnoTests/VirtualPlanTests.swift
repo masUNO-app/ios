@@ -404,3 +404,71 @@ struct JoinInfoTests {
         #expect(!vm.myCampusOnly)
     }
 }
+
+/// Online weekly open plans (1.2.1): the first to join hosts, can leave, and changes only the code and notes.
+@MainActor
+struct OpenPlanTests {
+    private let lucia = MockFixtures.person(31, "Lucía", "M", 2026)
+
+    private func joined(others: [PersonSummary] = []) async throws -> (GameStore, MockBackend, UUID) {
+        let backend = MockBackend(esports: true)
+        let store = GameStore(
+            games: backend, profiles: backend, safety: backend, chat: backend, catalog: backend,
+            defaults: UserDefaults(suiteName: "OpenPlanTests.\(UUID().uuidString)")!
+        )
+        let id = backend.postOpenPlan(others: others)
+        await store.load()
+        await store.loadGame(id)
+        await store.join(id)
+        return (store, backend, id)
+    }
+
+    @Test func theFirstToJoinHostsAndTheSecondWaitsForTheCode() async throws {
+        let (store, _, id) = try await joined()
+        let mine = try #require(store.game(id))
+        #expect(mine.isAssignedHost && mine.canLeave)
+        let detail = EventDetailViewModel(eventID: id)
+        #expect(detail.headline(for: mine) == "You're in, and you're hosting!")
+        #expect(detail.noteLabel(for: mine) == "About this plan")
+        #expect(detail.waitingForCode(mine) == nil)
+
+        let (other, _, _) = try await joined(others: [lucia])
+        let theirs = try #require(other.game(id))
+        #expect(theirs.myRole == .player && !theirs.isAssignedHost)
+        #expect(detail.waitingForCode(theirs) == "The party code shows up here once Lucía adds it.")
+    }
+
+    @Test func theFormSavesOnlyTheCodeAndNotes() async throws {
+        let (store, _, id) = try await joined()
+        let before = try #require(store.game(id))
+        let form = GameFormViewModel(editing: before)
+        #expect(form.isAssignedHost)
+        form.joinInfo = "Party code 7XK2"
+        form.notes = "NA servers"
+        // Hidden fields can't sneak a change in.
+        form.name = "My plan"
+        #expect(await form.save(in: store))
+        #expect(store.joinInfoByGame[id] == "Party code 7XK2")
+        let after = try #require(store.game(id))
+        #expect(after.notes == "NA servers" && after.title == before.title && after.startsAt == before.startsAt)
+    }
+
+    @Test func leavingHandsThePlanOver() async throws {
+        let (store, backend, id) = try await joined()
+        backend.simulateJoin(lucia, id: id)
+        await store.loadGame(id)
+        await store.leave(id)
+        let game = try #require(store.game(id))
+        #expect(game.myRole == nil && !game.isCancelled)
+        #expect(game.goingCount == 1 && game.host.id == lucia.id)
+    }
+
+    @Test func aPlanYouMadeStillCantBeLeft() async throws {
+        let (store, _, _) = try await joined()
+        let id = MockFixtures.GameID.hosting
+        await store.loadGame(id)
+        #expect(try !#require(store.game(id)).canLeave)
+        await store.leave(id)
+        #expect(store.game(id)?.isHostedByMe == true)
+    }
+}

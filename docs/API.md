@@ -186,7 +186,7 @@ them and game RPCs return them. RLS hides games whose host is in a blocked pair 
 "masUNO" (last initial `T`, class year 2026). The house account isn't a player:
 - It has no `rsvps` row, so `going_count` starts at 0 (`games_check` allows 0) and `game_attendees` never lists it.
 - No one's `my_role` is `host` on these plans, so nobody can edit or cancel them from the app.
-- **Online ones get a host** (`20261222000000_open_plan_host`): the first person to join gets `my_role = 'host'` and `host_id`. For them `leave_game` works, `cancel_game` does the same as leaving, and `update_game` saves only the notes (`not_allowed` for anything else). The next person who joined takes over, or the house account.
+- **Online ones get a host** (`20261222000000_open_plan_host`): the first person to join gets `my_role = 'host'` and `host_id`. For them `leave_game` works, `cancel_game` does the same as leaving, and `update_game` saves only the notes (`not_allowed` for anything else). The next person who joined takes over, or the house account. `game_cards.is_open_plan` (`20261222000100`) marks them; the app reads it as `Game.isOpenPlan` (1.2.1).
 - The team skips a week with `private.cancel_recurring_game`. Members get the usual `game_cancelled`, and its actor is the house account.
 - The next week is posted when the current one ends, under 7 days ahead, so it's inside `fetchMapGames`'s window. After a skipped week, the replacement can be up to 14 days out and appears on the map once it's within 7 days.
 

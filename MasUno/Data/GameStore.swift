@@ -1142,7 +1142,7 @@ final class GameStore {
             await pending.value
             guard context == sessionID else { return }
         }
-        guard !isGuest, context == sessionID, let before = game(id), before.myRole == .player else { return }
+        guard !isGuest, context == sessionID, let before = game(id), before.canLeave else { return }
         let attendeesBefore = beginMembership(id, joining: false, before: before)
         let task = Task { [self] in
             defer { if context == sessionID { membershipTasks[id] = nil } }
@@ -1155,14 +1155,16 @@ final class GameStore {
     private func beginMembership(_ id: UUID, joining: Bool, before: Game) -> [Attendee]? {
         activeMembershipWrites.insert(id)
         mutationVersions[id, default: 0] += 1
+        // The first into an open plan hosts it, so "You're in!" doesn't flash by first.
+        let role: GameRole = before.isOpenPlan && before.goingCount == 0 ? .host : .player
         var optimistic = before
         optimistic.goingCount += joining ? 1 : -1
-        optimistic.myRole = joining ? .player : nil
+        optimistic.myRole = joining ? role : nil
         optimistic.myJoinedAt = joining ? .now : nil
         cache[id] = optimistic
         let attendeesBefore = attendeesByGame[id]
         if let me = profile?.summary, attendeesBefore != nil {
-            if joining { attendeesByGame[id]?.append(Attendee(person: me, role: .player, joinedAt: .now)) }
+            if joining { attendeesByGame[id]?.append(Attendee(person: me, role: role, joinedAt: .now)) }
             else { attendeesByGame[id]?.removeAll { $0.id == me.id } }
         }
         return attendeesBefore

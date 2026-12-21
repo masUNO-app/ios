@@ -53,6 +53,7 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261220002334_metrics_views` | Dashboard-only metrics (B17): `metrics_totals` and `metrics_daily` (sign-ups, onboarding, active, plans, joins, reports; demo campus left out; days in Monterrey time), closed to `anon` and `authenticated`. Applied by hand to prod on Dec 20 and added here so prod's history matches |
 | `20261221000000_four_campuses` | UIUC (`illinois.edu`, plus `uiuc.edu`), NIU (`students.niu.edu`, plus `niu.edu`), College of DuPage (`dupage.edu`, plus `cod.edu`) and Boston University (`bu.edu`) named and placed (no app change); Online-view cities Champaign, Boston and New York, Princeton's campus moved to New York (Campuses below) |
 | `20261222000000_open_plan_host` | Online weekly open plans get a host (no app change): the first to join, then the next when they leave (`private.assign_open_host`), with a `host_assigned` push. Deploy `send-push` with it (Weekly open plans below) |
+| `20261222000100_open_plan_flag` | `game_cards.is_open_plan` (1.2.1): the app shows an open plan's host Leave and only the fields they can change. Deploy before the 1.2.1 build |
 
 ## Local setup
 
