@@ -174,6 +174,8 @@ export function renderAlert(
                 return hostUpdate(language, game, room, payload);
             case "game_full":
                 return { title: "Tu partido está lleno", body: `${going} de ${capacity} van a ${game}` };
+            case "host_assigned":
+                return { title: `Te toca organizar ${game}`, body: "Agrega el código o Discord para que todos puedan entrar." };
             case "spot_open":
                 return { title: "Se abrió un lugar", body: `${game} · ${when}` };
             case "interest_match":
@@ -206,6 +208,8 @@ export function renderAlert(
             return hostUpdate(language, game, room, payload);
         case "game_full":
             return { title: "Your game is full", body: `${going} of ${capacity} going for ${game}` };
+        case "host_assigned":
+            return { title: `You're hosting ${game}`, body: "Add a party code or Discord so everyone can get in." };
         case "spot_open":
             return { title: "A spot opened", body: `${game} · ${when}` };
         case "interest_match":

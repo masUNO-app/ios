@@ -52,6 +52,7 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261215000000_illinoistech_email` | `@illinoistech.edu` addresses join the Illinois Tech campus (no app change): `private.campus_email_domains` holds a campus's extra domains, used by the auth hook, the website form and `complete_profile` (Campuses below) |
 | `20261220002334_metrics_views` | Dashboard-only metrics (B17): `metrics_totals` and `metrics_daily` (sign-ups, onboarding, active, plans, joins, reports; demo campus left out; days in Monterrey time), closed to `anon` and `authenticated`. Applied by hand to prod on Dec 20 and added here so prod's history matches |
 | `20261221000000_four_campuses` | UIUC (`illinois.edu`, plus `uiuc.edu`), NIU (`students.niu.edu`, plus `niu.edu`), College of DuPage (`dupage.edu`, plus `cod.edu`) and Boston University (`bu.edu`) named and placed (no app change); Online-view cities Champaign, Boston and New York, Princeton's campus moved to New York (Campuses below) |
+| `20261222000000_open_plan_host` | Online weekly open plans get a host (no app change): the first to join, then the next when they leave (`private.assign_open_host`), with a `host_assigned` push. Deploy `send-push` with it (Weekly open plans below) |
 
 ## Local setup
 
@@ -366,6 +367,7 @@ select private.post_recurring_plans();  -- post now instead of waiting for the n
 - **Change the time, spots or text:** update the row. The change applies from the next week posted. To change the week already up, skip it, or update that game directly.
 - **Pause or stop one:** `update private.recurring_plans set active = false where title = '…';`. The week already posted stays, so skip it too if needed.
 - **Online or round-night rows (1.0, `20261204000100_recurring_virtual`):** set `is_virtual = true` and leave the place columns null to post at the campus center as "Online". Set the four `rotation_*` columns for a round night, with `duration_minutes` equal to its rounds plus breaks. A row the app couldn't have made (wrong length, a kind that can't be online) is refused on insert, so a bad row never stops the job.
+- **Who hosts an online one (`20261222000000_open_plan_host`):** the first person to join, so someone can add the party code. They can edit only the notes and join details, and Leave or Cancel takes only them out: the next person who joined takes over, or masUNO when nobody can. In-person plans keep no host. Don't write "no host" in an online plan's notes.
 - **Later: ping pong and e-sports at the Wellness Center** (Av. Junco de la Vega 2501, Tecnológico, 25.65208, -100.28871). Add these only once an app version people have knows those sports. 0.9 doesn't, and e-sports is 1.0-only (`20261126000200_esports_at_1_0`).
 
 ## Moderation

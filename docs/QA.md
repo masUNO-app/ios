@@ -256,6 +256,7 @@ The house account "masUNO" hosts these plans. See `supabase/README.md` → Weekl
 - [ ] With the sport in your interests, you get "New … at Tec" when a week is posted (at most 2 a day).
 - [ ] Skipping a week with `private.cancel_recurring_game` tells everyone going ("masUNO cancelled it"). The following week then appears within 15 minutes, on the map once it's within 7 days.
 - [ ] After a plan ends, the next week appears within 15 minutes.
+- [ ] Online one, two phones on 1.2: the first to join becomes the host and gets "You're hosting …". They add a party code; the second phone gets the push and sees the code. The host cancels: only they leave, and the second phone becomes the host.
 
 ## 1.0: catalog, esports, round nights and props
 
