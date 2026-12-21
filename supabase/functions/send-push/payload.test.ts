@@ -63,6 +63,14 @@ test("merged chat names the senders and the count", () => {
     assert.equal(one.body, "Maya C.: Llevo el balón");
 });
 
+test("a new host of an open plan is asked for the code", () => {
+    assert.deepEqual(renderAlert("host_assigned", "en-US", game, {}), {
+        title: "You're hosting Sunday pickup soccer",
+        body: "Add a party code or Discord so everyone can get in.",
+    });
+    assert.equal(renderAlert("host_assigned", "es-MX", game, {}).title, "Te toca organizar Sunday pickup soccer");
+});
+
 test("a mention names the sender in english and spanish", () => {
     const payload = { sender_name: "Maya C.", body: "@Sam L. bring the ball", count: 1 };
     const english = renderAlert("chat_mention", "en-US", game, payload);

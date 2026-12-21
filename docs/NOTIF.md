@@ -57,6 +57,7 @@ copy and the Spanish.
 | 10 | `winback` | **4 games at Tec this week** · 2 basketball. Room for one more? | Inactive people who opted in | Daily job | 5 PM campus time, Tue–Thu; at most 1 every 14 days | Ideas to play (opt-in) | Passive |
 | 11 | `saved_soon` | **Still room in After-work hoops** · Starts in 2 h · room for 3 | People who saved a game they haven't joined | 2 h before start | Cron | A spot opens up | Passive |
 | 12 | `chat_mention` | *(Messages style)* **Sunday pickup soccer** · Maya C. mentioned you: @Sam L. can you bring the ball? | Each member the message mentions | New message with a mention | Right away, never merged, even in quiet hours | Always on, even with the chat switch off or the game muted (§3.5) | Active |
+| 13 | `host_assigned` | **You're hosting Open Valorant** · Add a party code or Discord so everyone can get in. | The new host of an online weekly open plan | First to join, or the last host left | 10 seconds; dropped if someone else takes over first | Updates on games you host | Active |
 
 **Weekly open plans** (`supabase/README.md`), which the house account "masUNO" hosts:
 - Each week's posting sends #7 `interest_match` like any new plan.
@@ -554,6 +555,7 @@ Spanish is a first draft for Ricardo.
 | `reminder` | **Starts in 30 min** · {game} · {meet_point or place} | **Empieza en 30 min** · {game} · {meet_point or place} |
 | `host_update` | **{name} joined** · {game} · {n} spots left | **{name} se unió** · {game} · quedan {n} lugares |
 | `game_full` | **Your game is full** · {n} of {n} going for {game} | **Tu partido está lleno** · {n} de {n} van a {game} |
+| `host_assigned` | **You're hosting {game}** · Add a party code or Discord so everyone can get in. | **Te toca organizar {game}** · Agrega el código o Discord para que todos puedan entrar. |
 | `spot_open` | **A spot opened** · {game} · {when} | **Se abrió un lugar** · {game} · {when} |
 | `interest_match` | **New {sport} game at {campus}** · {game} · {when} · room for {n} | **Nuevo partido de {sport} en {campus}** · {game} · {when} · hay lugar para {n} |
 | `chat_message` | **{game}** · {name}: {body} | **{game}** · {name}: {body} |
