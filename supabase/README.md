@@ -50,6 +50,8 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261208000100_global_campus` | One global map (no app change): every campus but the demo in region `global`; a `.edu`/`.edu.mx` address with no campus yet signs up, and `private.signup_verified` makes its campus (`universities.auto_created`) once the code is entered; `app_config.auto_open_school_domains`; `private.update_campus`; `guest_games` shows the whole region; `complete_profile` makes a missing campus first; UIC, DePaul, Loyola, UChicago and Northwestern added (Campuses below) |
 | `20261212000000_chat_1_2` | Chat in 1.2: reactions, read receipts and last active behind one switch, GIFs (`app_config.gifs_enabled`), and a chat tag (`set_flair`). Deploy before the 1.2 build |
 | `20261215000000_illinoistech_email` | `@illinoistech.edu` addresses join the Illinois Tech campus (no app change): `private.campus_email_domains` holds a campus's extra domains, used by the auth hook, the website form and `complete_profile` (Campuses below) |
+| `20261220002334_metrics_views` | Dashboard-only metrics (B17): `metrics_totals` and `metrics_daily` (sign-ups, onboarding, active, plans, joins, reports; demo campus left out; days in Monterrey time), closed to `anon` and `authenticated`. Applied by hand to prod on Dec 20 and added here so prod's history matches |
+| `20261221000000_four_campuses` | UIUC (`illinois.edu`, plus `uiuc.edu`), NIU (`students.niu.edu`, plus `niu.edu`), College of DuPage (`dupage.edu`, plus `cod.edu`) and Boston University (`bu.edu`) named and placed (no app change); Online-view cities Champaign, Boston and New York, Princeton's campus moved to New York (Campuses below) |
 
 ## Local setup
 
@@ -283,6 +285,11 @@ and place it from the SQL editor (null keeps a value; the demo campus is refused
     select private.update_campus('ucla.edu', 'University of California, Los Angeles', 'UCLA', 34.0689, -118.4452, 'America/Los_Angeles');
 
 Campuses still waiting for a name: `select email_domain, name, short_name from public.universities where auto_created;`.
+
+**Named campuses.** Tec, Illinois Tech, the Chicagoland five (UIC, DePaul, Loyola, UChicago, Northwestern),
+and since `20261221000000` UIUC (Champaign), NIU and College of DuPage (Chicagoland) and Boston University (Boston).
+Princeton (named by hand) is in New York on the Online view. A new city needs a row in `online_map_places`
+(`x = (lng + 180) / 360`, `y = (80 - lat) / 140`) before a campus can name it.
 
 **More than one domain.** A campus can take extra domains: `illinoistech.edu` signs up on the Illinois Tech
 campus next to `hawk.illinoistech.edu`, staff included. The app keeps showing the campus's own domain. Closing
