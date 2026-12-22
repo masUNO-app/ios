@@ -2,8 +2,9 @@ import SwiftUI
 
 extension View {
     /// Figma "Leave plan": "Leave After-work hoops?" → **Leave game** / **Stay in**.
-    func leaveGameDialog(_ game: Binding<Game?>) -> some View {
-        modifier(LeaveGameDialog(game: game))
+    /// `onLeft` runs once they confirm.
+    func leaveGameDialog(_ game: Binding<Game?>, onLeft: @escaping () -> Void = {}) -> some View {
+        modifier(LeaveGameDialog(game: game, onLeft: onLeft))
     }
 
     /// Figma "Delete game", as a soft cancel (SPEC R7-6): "Cancel Sunday pickup soccer?" →
@@ -28,6 +29,7 @@ extension View {
 private struct LeaveGameDialog: ViewModifier {
     @Environment(GameStore.self) private var store
     @Binding var game: Game?
+    var onLeft: () -> Void
 
     func body(content: Content) -> some View {
         content.dialog(item: $game) { game in
@@ -35,7 +37,10 @@ private struct LeaveGameDialog: ViewModifier {
                 systemImage: "rectangle.portrait.and.arrow.right", tone: .destructive,
                 title: Text("Leave \(game.title)?"),
                 message: message(for: game),
-                confirm: .init("Leave plan") { Task { await store.leave(game.id) } },
+                confirm: .init("Leave plan") {
+                    Task { await store.leave(game.id) }
+                    onLeft()
+                },
                 cancel: .init("Stay in")
             )
         }
@@ -45,7 +50,13 @@ private struct LeaveGameDialog: ViewModifier {
 extension LeaveGameDialog {
     /// Says when this leave would start a join lockout (`JoinLockout`): a 4th quick leave today.
     private func message(for game: Game) -> Text {
-        let base = Text("Your spot opens up for someone else and \(game.host.firstName) gets a heads-up. You'll leave the group chat too.")
+        let base = if !game.isAssignedHost {
+            Text("Your spot opens up for someone else and \(game.host.firstName) gets a heads-up. You'll leave the group chat too.")
+        } else if game.joinedCount == 0 {
+            Text("Your spot opens up, and the next person to join hosts. You'll leave the group chat too.")
+        } else {
+            Text("The next person who joined takes over as host, and any party code you added goes with you. You'll leave the group chat too.")
+        }
         guard let lock = store.lockoutIfLeaving(game) else { return base }
         let wait = JoinLockout.label(for: lock)
         return base + Text(verbatim: "\n\n") + Text("You've left a lot of plans right after joining. Leave now and you'll wait \(wait) before you can join another.")

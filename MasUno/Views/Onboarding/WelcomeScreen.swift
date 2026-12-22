@@ -316,21 +316,35 @@ private struct SportDots: View {
 /// "1. Spot a plan · 2. Take a spot · 3. Show up": side by side, or a list at accessibility sizes.
 private struct HowItWorks: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.barLayout) private var barLayout
 
     var body: some View {
+        if barLayout.isVertical, !typeSize.isAccessibilitySize {
+            // iPhone Duo open in landscape is short but wide: labels beside the icons keep the
+            // steps clear of the buttons. Folded, there's no room for that.
+            ViewThatFits(in: .horizontal) {
+                steps(labelsBeside: true)
+                steps(labelsBeside: false)
+            }
+        } else {
+            steps(labelsBeside: typeSize.isAccessibilitySize)
+        }
+    }
+
+    private func steps(labelsBeside: Bool) -> some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-        layout {
-            step(Text("1. Spot a plan")) {
+        return layout {
+            step(Text("1. Spot a plan"), labelBeside: labelsBeside) {
                 Circle().fill(Color(.sportBasketball))
                     .overlay { PlaceIcon(size: 24).foregroundStyle(.white) }
             }
-            step(Text("2. Take a spot")) {
+            step(Text("2. Take a spot"), labelBeside: labelsBeside) {
                 Circle().fill(Theme.accentSoft)
                     .overlay { OpenSpotToken(size: 34, fill: .clear) }
             }
-            step(Text("3. Show up")) {
+            step(Text("3. Show up"), labelBeside: labelsBeside) {
                 Circle().fill(Theme.accent)
                     .overlay {
                         Image(systemName: "checkmark")
@@ -342,9 +356,9 @@ private struct HowItWorks: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func step(_ title: Text, @ViewBuilder icon: () -> some View) -> some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(HStackLayout(spacing: 12))
+    private func step(_ title: Text, labelBeside: Bool, @ViewBuilder icon: () -> some View) -> some View {
+        let layout = labelBeside
+            ? AnyLayout(HStackLayout(spacing: typeSize.isAccessibilitySize ? 12 : 8))
             : AnyLayout(VStackLayout(spacing: 8))
         return layout {
             icon()
@@ -353,7 +367,7 @@ private struct HowItWorks: View {
             title
                 .font(.rounded(.footnote, .bold))
                 .foregroundStyle(Theme.ink)
-                .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .center)
+                .multilineTextAlignment(labelBeside ? .leading : .center)
         }
         .frame(maxWidth: typeSize.isAccessibilitySize ? nil : .infinity, alignment: typeSize.isAccessibilitySize ? .leading : .center)
         .accessibilityElement(children: .combine)

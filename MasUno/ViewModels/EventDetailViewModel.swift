@@ -32,6 +32,7 @@ final class EventDetailViewModel {
         case .open: event.roomLine
         case .going: String.app("You're in!")
         case .full: event.fullLine
+        case .hosting where event.isOpenPlan: String.app("You're in, and you're hosting!")
         case .hosting: String.app("Your plan is live!")
         case .ended: String.app("This plan has wrapped")
         case .cancelled:
@@ -43,7 +44,7 @@ final class EventDetailViewModel {
 
     /// Said when "Count me in" goes through, since only the headline's color and text change.
     func joinAnnouncement(from old: GameStatus, to new: GameStatus, for event: Game) -> String? {
-        old == .open && new == .going ? headline(for: event) : nil
+        old == .open && (new == .going || (new == .hosting && event.isOpenPlan)) ? headline(for: event) : nil
     }
 
     /// "You're in!" and "Your plan is live!" are the green ones.
@@ -52,13 +53,17 @@ final class EventDetailViewModel {
     }
 
     /// The sentence under the headline, for the states that have one.
-    func detail(for event: Game, chatEnabled: Bool) -> String? {
+    func detail(for event: Game, chatEnabled: Bool, hasJoinInfo: Bool = false) -> String? {
         switch event.status() {
         case .going:
             chatEnabled
                 ? String.app("\(event.host.firstName) knows you're coming. Say hi in the group chat, or just show up.")
                 // Read-only group chat (SPEC N14).
                 : String.app("\(event.host.firstName) knows you're coming. Check where to meet and who's going.")
+        case .hosting where event.isOpenPlan:
+            hasJoinInfo
+                ? String.app("Everyone going can see your code. Say hi in the group chat.")
+                : String.app("Add a party code or Discord so everyone can get in.")
         case .hosting:
             event.isFull
                 ? String.app("Every spot is taken. See you there.")
@@ -67,9 +72,17 @@ final class EventDetailViewModel {
         }
     }
 
-    /// "Alex says" over the host's note; "You said" on your own game.
+    /// "Alex says" over the host's note; "You said" on your own game. An open plan's note is
+    /// masUNO's, whoever hosts it.
     func noteLabel(for event: Game) -> String {
-        event.isHostedByMe ? String.app("You said") : String.app("\(event.host.firstName) says")
+        if event.isOpenPlan { return String.app("About this plan") }
+        return event.isHostedByMe ? String.app("You said") : String.app("\(event.host.firstName) says")
+    }
+
+    /// Where the code will be, for a player in an open plan whose host hasn't added it yet.
+    func waitingForCode(_ event: Game) -> String? {
+        guard event.isOpenPlan, event.status() == .going, event.host.id != PersonSummary.houseID else { return nil }
+        return String.app("The party code shows up here once \(event.host.firstName) adds it.")
     }
 
     // MARK: Intents

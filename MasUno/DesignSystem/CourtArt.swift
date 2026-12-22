@@ -11,6 +11,11 @@ struct CourtArt: View {
     /// Width of the Figma frame the paths are drawn in.
     nonisolated static let designWidth: CGFloat = 402
 
+    /// Where the lines start, in the same space: the top of the goal, the net's posts, the baseline.
+    static func top(of kind: CourtKind) -> CGFloat {
+        layers(for: kind).filter { !$0.spansWidth }.map(\.path.boundingRect.minY).min() ?? 0
+    }
+
     var body: some View {
         ZStack {
             ForEach(Array(Self.layers(for: kind).enumerated()), id: \.offset) { _, layer in

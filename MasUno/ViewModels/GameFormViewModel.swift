@@ -81,7 +81,12 @@ final class GameFormViewModel {
     // MARK: Presentation
 
     var isEditing: Bool { editing != nil }
-    var title: String { isEditing ? String.app("Edit plan") : String.app("Make a plan") }
+    /// You host an open plan masUNO posted: only its join details and notes are yours to change.
+    var isAssignedHost: Bool { editing?.isAssignedHost == true }
+    var title: String {
+        if isAssignedHost { return String.app("Party code") }
+        return isEditing ? String.app("Edit plan") : String.app("Make a plan")
+    }
     var subtitle: String { isEditing ? String.app("Changes are shared with everyone going.") : String.app("Get something going nearby.") }
     var saveButtonTitle: String {
         if isEditing { return String.app("Save changes") }
@@ -325,7 +330,14 @@ final class GameFormViewModel {
         defer { isSaving = false }
         do {
             if let editing {
-                try await store.updateGame(id: editing.id, draft)
+                if isAssignedHost {
+                    // Everything but the notes goes back as it came: the server refuses other changes.
+                    var unchanged = GameDraft(editing)
+                    unchanged.notes = draft.notes
+                    if unchanged.notes != editing.notes { try await store.updateGame(id: editing.id, unchanged) }
+                } else {
+                    try await store.updateGame(id: editing.id, draft)
+                }
                 // Only a change, so an edit that doesn't touch them doesn't tell everyone.
                 if (joinInfo.isEmpty ? nil : joinInfo) != savedJoinInfo {
                     try await store.setJoinInfo(editing.id, to: joinInfo.isEmpty ? nil : joinInfo)

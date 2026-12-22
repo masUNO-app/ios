@@ -374,11 +374,14 @@ nonisolated struct GameCardRow: Decodable, Sendable {
     /// The host's campus and whether only it can join. Missing on a server from before campus-only plans.
     let hostCampusID: UUID?
     let campusOnly: Bool
+    /// Missing on a server from before 1.2.1.
+    let isOpenPlan: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, title, capacity, notes, lat, lng
         case hostCampusID = "host_campus_id"
         case campusOnly = "campus_only"
+        case isOpenPlan = "is_open_plan"
         case hostSchool = "host_school"
         case hostCountry = "host_country"
         case hostCity = "host_city"
@@ -421,6 +424,7 @@ nonisolated struct GameCardRow: Decodable, Sendable {
         hostCity = try c.decodeIfPresent(String.self, forKey: .hostCity)
         hostCampusID = try c.decodeIfPresent(UUID.self, forKey: .hostCampusID)
         campusOnly = try c.decodeIfPresent(Bool.self, forKey: .campusOnly) ?? false
+        isOpenPlan = try c.decodeIfPresent(Bool.self, forKey: .isOpenPlan) ?? false
         hostID = try c.decode(UUID.self, forKey: .hostID)
         hostFirstName = try c.decode(String.self, forKey: .hostFirstName)
         hostLastInitial = try c.decodeIfPresent(String.self, forKey: .hostLastInitial) ?? ""
@@ -472,7 +476,8 @@ nonisolated struct GameCardRow: Decodable, Sendable {
             myRole: myRole.flatMap(GameRole.init(rawValue:)), myJoinedAt: myJoinedAt,
             hasBlockedAttendee: hasBlockedAttendee, isBookmarked: isBookmarked, spotAlert: spotAlert,
             chatMuted: chatMuted, rotation: rotation, hostSchool: hostSchool,
-            hostCountry: hostCountry, hostCity: hostCity, hostCampusID: hostCampusID, campusOnly: campusOnly
+            hostCountry: hostCountry, hostCity: hostCity, hostCampusID: hostCampusID, campusOnly: campusOnly,
+            isOpenPlan: isOpenPlan
         )
     }
 }

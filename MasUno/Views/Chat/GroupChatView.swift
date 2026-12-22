@@ -75,9 +75,12 @@ struct GroupChatView: View {
     /// The key the game, its people and its activity last finished loading for.
     @State private var loadedFor: LoadKey?
     @FocusState private var composerIsFocused: Bool
+    @Environment(\.barLayout) private var barLayout
 
     /// How far the sport band reaches down from the top of the screen.
     private static let bandHeight: CGFloat = 175
+    /// Just under the title and its subtitle when the bar is at the side.
+    private static let titleBottom: CGFloat = 68
 
     init(eventID: UUID) {
         self.eventID = eventID
@@ -487,9 +490,13 @@ struct GroupChatView: View {
                 GeometryReader { geo in
                     // Stops growing at the court headers' width, so a wide screen doesn't blow
                     // the net line up across the band. The art centers itself in the width.
-                    CourtArt(kind: event.activity.court, scale: min(geo.size.width, CourtHeader.maxWidth) / CourtArt.designWidth * 1.05)
+                    let court = event.activity.court
+                    let scale = min(geo.size.width, CourtHeader.maxWidth) / CourtArt.designWidth * 1.05
+                    CourtArt(kind: court, scale: scale)
                         .frame(height: 400)
-                        .offset(y: -44)
+                        // With the bar at the side (iPhone Duo) the title sits higher, right where
+                        // the lines would be: the court starts just under it instead.
+                        .offset(y: barLayout.isVertical ? Self.titleBottom - CourtArt.top(of: court) * scale : -44)
                         .opacity(0.45)
                 }
             }

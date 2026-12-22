@@ -69,6 +69,8 @@ enum MockFixtures {
         static let onlineTecLater = UUID(uuidString: "00000000-0000-0000-0000-00000000E102")!
         static let onlineIIT = UUID(uuidString: "00000000-0000-0000-0000-00000000E103")!
         static let onlineIITLater = UUID(uuidString: "00000000-0000-0000-0000-00000000E104")!
+        /// Not in the fixtures: `MockBackend.postOpenPlan` adds it.
+        static let openPlan = UUID(uuidString: "00000000-0000-0000-0000-00000000E105")!
     }
 
     /// Join details the fixtures start with: the round night you're in has a Discord channel.

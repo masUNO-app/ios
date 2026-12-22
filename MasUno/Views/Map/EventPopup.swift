@@ -62,7 +62,7 @@ struct EventPopup: View {
 
     @ViewBuilder
     private var primaryAction: some View {
-        if event.isHostedByMe {
+        if event.isHostedByMe, !event.isOpenPlan {
             Button("Edit plan") { appViewModel.presentGameForm(editing: event.id) }
                 .pill(.primary)
         } else if event.isGoing {
@@ -83,7 +83,7 @@ struct EventPopup: View {
         var shortcuts = [GameCardShortcut(name: store.isSaved(event.id) ? String.app("Remove bookmark") : String.app("Bookmark")) {
             BookmarkButton.toggle(event, store: store, appViewModel: appViewModel)
         }]
-        if event.isGoing, !event.isHostedByMe {
+        if event.canLeave {
             shortcuts.append(GameCardShortcut(name: String.app("Leave")) { leaving = event })
         } else if event.isFull, !event.isGoing, !store.isGuest {
             let isOn = store.hasSpotAlert(event.id)

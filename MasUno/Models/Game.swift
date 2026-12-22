@@ -59,12 +59,19 @@ nonisolated struct Game: Identifiable, Hashable, Sendable {
     var hostCampusID: UUID?
     /// Only students at the host's campus can join (1.1). Everyone still sees it.
     var campusOnly = false
+    /// An online weekly open plan: masUNO posts it, and the first person to join hosts it (1.2.1).
+    var isOpenPlan = false
 
     var spotsLeft: Int { max(capacity - goingCount, 0) }
     var isFull: Bool { spotsLeft == 0 }
     var isCancelled: Bool { cancelledAt != nil }
     var isHostedByMe: Bool { myRole == .host }
     var isGoing: Bool { myRole != nil }
+    /// You host an open plan because you joined first, or the last host left. You can leave it, and
+    /// only its notes and join details are yours to change.
+    var isAssignedHost: Bool { isOpenPlan && isHostedByMe }
+    /// You can leave: any plan you joined, but not one you made.
+    var canLeave: Bool { myRole == .player || isAssignedHost }
     var coordinate: CLLocationCoordinate2D { place.coordinate }
     /// A guest's preview of a game (`guest_games`): no host, attendees, note or meet-up spot.
     var hidesPeople: Bool { host.isHidden }

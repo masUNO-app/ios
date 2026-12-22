@@ -563,6 +563,14 @@ final class AppViewModel {
         case "detail-rounds-ended": path = [.game(IDs.roundNightEnded)]
         // A campus-only plan at another school: seen, with "Illinois Tech students only" for a button.
         case "detail-campus-only": path = [.game(IDs.onlineIITLater)]
+        // An online weekly open plan: nobody in it yet, or one you joined second.
+        case "detail-open-plan", "detail-open-plan-in":
+            mock.postOpenPlan(others: screen == "detail-open-plan" ? [] : [MockFixtures.person(31, "Lucía", "M", 2026)])
+            if screen == "detail-open-plan-in" {
+                await store.loadGame(IDs.openPlan)
+                await store.join(IDs.openPlan)
+            }
+            path = [.game(IDs.openPlan)]
         // Props (1.0), unless `-esports NO`: a plan that ended an hour ago, and the leaderboard.
         case "detail-props", "props-sheet": path = [.game(IDs.justEnded)]
         case "leaderboard": path = [.leaderboard]
