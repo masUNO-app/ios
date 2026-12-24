@@ -1,5 +1,9 @@
 name: iOS
 
+# On a PR each iOS version does a different job, so nothing slow runs twice: iOS 26 runs every UI test
+# (the fastest and steadiest simulator), iOS 27 the accessibility audit plus the smoke tests, and iOS 18
+# the smoke tests. Unit tests run on all three. A merge to main, or a manual run, runs everything on
+# every version: check it's green before uploading a build.
 on:
   workflow_dispatch:
   pull_request:
@@ -28,6 +32,12 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # The UI tests every version runs on a PR: the map, sheets, sign-up, forms, joining and leaving.
+  SMOKE_TESTS: >-
+    -only-testing:masUNOUITests/CompatibilityUITests
+    -only-testing:masUNOUITests/OpenPlanUITests
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -59,8 +69,17 @@ jobs:
           restore-keys: |
             spm-v2-${{ runner.os }}-${{ runner.arch }}-xcode26.6-
 
+      # Homebrew takes 8 minutes to install XcodeGen on Intel, longer than the build itself.
+      - name: Restore XcodeGen
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/Cellar/xcodegen
+          key: xcodegen-v1-${{ runner.os }}-${{ runner.arch }}
+
       - name: Generate the project
         run: |
+          cached=(/usr/local/Cellar/xcodegen/*/bin)
+          export PATH="$PATH:${cached[0]}"
           command -v xcodegen >/dev/null || brew install xcodegen
           cp Config.xcconfig.template Config.xcconfig
           xcodegen generate
@@ -342,13 +361,15 @@ jobs:
       # second time, and a real failure fails twice.
       - name: Run mock UI tests
         if: ${{ !cancelled() && steps.build-tests.outcome == 'success' && steps.boot-simulator.outcome == 'success' }}
+        env:
+          UI_TESTS: ${{ github.event_name == 'pull_request' && env.SMOKE_TESTS || '-only-testing:masUNOUITests' }}
         timeout-minutes: 45
         run: |
           test_runs=(build/Build/Products/*.xctestrun)
           [[ -f "${test_runs[0]}" && ${#test_runs[@]} -eq 1 ]]
           xcodebuild test-without-building -xctestrun "${test_runs[0]}" \
             -destination "id=$SIMULATOR" -destination-timeout 60 \
-            -resultBundlePath artifacts/ui-tests.xcresult -only-testing:masUNOUITests \
+            -resultBundlePath artifacts/ui-tests.xcresult $UI_TESTS \
             -skip-testing:masUNOUITests/AccessibilityAuditUITests \
             -skip-testing:masUNOUITests/LaunchPerformanceUITests \
             -parallel-testing-enabled NO -collect-test-diagnostics never \
@@ -480,17 +501,19 @@ jobs:
             -enableCodeCoverage NO CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee artifacts/unit-tests.log
 
-      # The accessibility audit runs on iOS 26 and 27; this job checks compatibility. Launch timing is local
+      # The accessibility audit runs on iOS 27; this job checks compatibility. Launch timing is local
       # only: on shared runners its numbers swing with load, and its 6 launches cost a minute of this budget.
       - name: Run mock UI tests
         if: ${{ !cancelled() && steps.build-tests.outcome == 'success' && steps.boot-simulator.outcome == 'success' }}
+        env:
+          UI_TESTS: ${{ github.event_name == 'pull_request' && env.SMOKE_TESTS || '-only-testing:masUNOUITests' }}
         timeout-minutes: 25
         run: |
           test_runs=(build/Build/Products/*.xctestrun)
           [[ -f "${test_runs[0]}" && ${#test_runs[@]} -eq 1 ]]
           xcodebuild test-without-building -xctestrun "${test_runs[0]}" \
             -destination "id=$SIMULATOR" -destination-timeout 60 \
-            -resultBundlePath artifacts/ui-tests.xcresult -only-testing:masUNOUITests \
+            -resultBundlePath artifacts/ui-tests.xcresult $UI_TESTS \
             -skip-testing:masUNOUITests/AccessibilityAuditUITests \
             -skip-testing:masUNOUITests/LaunchPerformanceUITests \
             -parallel-testing-enabled NO -collect-test-diagnostics never \
