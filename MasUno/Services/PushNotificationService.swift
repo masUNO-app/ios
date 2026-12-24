@@ -312,6 +312,7 @@ final class PushNotificationService {
             _ = try await chat.sendMessage(gameID: gameID, body: text, clientID: UUID())
         } catch {
             logger.error("Reply from a notification failed: \(error.localizedDescription, privacy: .public)")
+            await announceReplyFailed(text, gameID: gameID)
         }
     }
 
@@ -319,6 +320,7 @@ final class PushNotificationService {
         guard let gameID = payload.gameID else { return }
         do {
             try await chat.markRead(gameID: gameID)
+            onRefreshGame?(gameID)
         } catch {
             logger.error("Mark as read failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -328,12 +330,28 @@ final class PushNotificationService {
         guard let gameID = payload.gameID else { return }
         do {
             _ = try await games.joinGame(id: gameID)
+            onRefreshGame?(gameID)
         } catch let error as DomainError where error == .full {
             await announceSpotTaken()
         } catch let error as DomainError where error == .joinLocked {
             await announceJoinLocked()
         } catch {
             logger.error("Count me in failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// A reply that didn't go out, with its text so it isn't lost. Tapping it opens the chat.
+    private func announceReplyFailed(_ text: String, gameID: UUID) async {
+        let content = UNMutableNotificationContent()
+        content.title = String.app("Your reply didn't send")
+        content.body = text
+        content.sound = .default
+        content.userInfo = ["kind": "chat_message", "game_id": gameID.uuidString]
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        do {
+            try await system.add(request)
+        } catch {
+            logger.error("Reply failed notice failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 

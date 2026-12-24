@@ -8,9 +8,6 @@ struct GroupChatView: View {
     @Environment(GameStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.gifLibrary) private var gifLibrary
     let eventID: UUID
 
     @State private var viewModel: ChatViewModel
@@ -994,7 +991,10 @@ struct GroupChatView: View {
     @ViewBuilder
     private func bottomBar(_ event: Game) -> some View {
         if event.isChatOpen() {
-            composer(event)
+            ChatComposer(
+                viewModel: viewModel, tint: event.activity.color, isFocused: $composerIsFocused,
+                showsGIFs: $showsGIFs, onSent: followLatest
+            )
         } else if event.isGoing {
             // The server refuses messages here too (`cancelled`, `ended`).
             Text(event.isCancelled ? "This plan was cancelled, so the chat is closed." : "This chat closed 24 hours after the plan wrapped.")
@@ -1007,9 +1007,25 @@ struct GroupChatView: View {
                 .foldColumn(maxWidth: .infinity)
         }
     }
+}
+
+/// The message field and what sits around it. Its own view because it reads the draft: typing
+/// redraws only this, not the whole timeline above it.
+private struct ChatComposer: View {
+    @Environment(GameStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.gifLibrary) private var gifLibrary
+    var viewModel: ChatViewModel
+    /// The plan's sport color.
+    var tint: Color
+    var isFocused: FocusState<Bool>.Binding
+    @Binding var showsGIFs: Bool
+    /// A message went into the timeline.
+    var onSent: () -> Void
 
     /// Glass "Message" field with a send button in the sport's color.
-    private func composer(_ event: Game) -> some View {
+    var body: some View {
         @Bindable var viewModel = viewModel
         let suggestions = viewModel.mentionSuggestions(in: store)
 
@@ -1027,7 +1043,7 @@ struct GroupChatView: View {
                     .accessibilityIdentifier("chat-composer")
                     .lineLimit(1...5)
                     .font(.rounded(.body))
-                    .focused($composerIsFocused)
+                    .focused(isFocused)
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -1044,7 +1060,7 @@ struct GroupChatView: View {
                 Button("Send", systemImage: "arrow.up") {
                     let pendingCount = viewModel.pending.count
                     viewModel.send(in: store)
-                    if viewModel.pending.count > pendingCount { followLatest() }
+                    if viewModel.pending.count > pendingCount { onSent() }
                     // Refused before it left; the reason shows above the field, out of focus.
                     if let error = viewModel.draftError { Announce.post(error, priority: .high) }
                 }
@@ -1052,7 +1068,7 @@ struct GroupChatView: View {
                     .fontWeight(.bold)
                     .foregroundStyle(Theme.ink)
                     // The exact sport color in dark mode too, as on the band and the bubbles.
-                    .appProminentCircle(tint: event.activity.color, solid: colorScheme == .dark)
+                    .appProminentCircle(tint: tint, solid: colorScheme == .dark)
                     .inkOnColor()
                     // Stays in the sport's color; an empty draft just doesn't send.
                     .opacity(viewModel.canSend ? 1 : 0.75)
@@ -1097,7 +1113,7 @@ struct GroupChatView: View {
             ForEach(people.prefix(typeSize.isAccessibilitySize ? 3 : 5)) { person in
                 Button {
                     viewModel.mention(person)
-                    composerIsFocused = true
+                    isFocused.wrappedValue = true
                 } label: {
                     HStack(spacing: 10) {
                         PersonAvatar(person: person, size: 28)

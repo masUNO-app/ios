@@ -45,16 +45,16 @@ copy and the Spanish.
 
 | # | Kind | Example (en) | To | Sent when | Timing | Setting | Level |
 |---|---|---|---|---|---|---|---|
-| 1 | `game_cancelled` | **Sunday pickup soccer was cancelled** · Sam cancelled it. Find another game? | Everyone going (not the host) | Host cancels | Right away | Always on | Time Sensitive |
+| 1 | `game_cancelled` | **Sunday pickup soccer was cancelled** · Sam cancelled it. Find another plan? | Everyone going (not the host) | Host cancels | Right away | Always on | Time Sensitive |
 | 2 | `game_changed` | **Sunday pickup soccer changed** · Now 7:30 PM at Estadio Borregos | Everyone going (not the host) | Time, place or meet-up edited | 10 seconds after the first pending edit, merged | Always on | Active |
 | 3 | `reminder` | **Starts in 30 min** · Volleyball at the arena · Meet by the north bleachers | Everyone going, host too | 25–35 min before start | Cron, every 5 min | Game reminders | Time Sensitive |
 | 4 | `host_update` | **Ricardo G. joined** · Sunday pickup soccer · 2 spots left | Host | Join or leave | Merged per game for 10 seconds ("Ricardo G. and Maya C. joined") | Updates on games you host | Active |
-| 5 | `game_full` | **Your game is full** · 10 of 10 going for Sunday pickup soccer | Host | Last spot taken | Replaces 4 for that game | Updates on games you host | Active |
+| 5 | `game_full` | **Your plan is full** · 10 of 10 going for Sunday pickup soccer | Host | Last spot taken | Replaces 4 for that game | Updates on games you host | Active |
 | 6 | `spot_open` | **A spot opened** · After-work hoops · Today 7:30 PM | People who saved it with "Notify me" | A full game frees a spot, with or without auto-repost | Right away | A spot opens up | Time Sensitive |
-| 7 | `interest_match` | **New basketball game at Tec** · After-work hoops · Today 7:30 PM · room for 4 | People on that campus with that sport in their interests | Game created | 10 seconds after creation; at most 2 a day | Games that match your sports | Passive |
+| 7 | `interest_match` | **New basketball plan at Tec** · After-work hoops · Today 7:30 PM · room for 4 | People on that campus with that sport in their interests | Game created | 10 seconds after creation; at most 2 a day | Games that match your sports | Passive |
 | 8 | `chat_message` | *(Messages style)* **Sunday pickup soccer** · Maya C.: I'll bring the ball | Everyone going, except the sender | New message | Right away, then a 10-second batching window ("3 new messages") | Group chat messages | Active |
-| 9 | `signup_approved` | **You're in** · Set up your profile and find a game. | The person waiting | `approve_signup` | Right away | Always on (asked for while waiting) | Active |
-| 10 | `winback` | **4 games at Tec this week** · 2 basketball. Room for one more? | Inactive people who opted in | Daily job | 5 PM campus time, Tue–Thu; at most 1 every 14 days | Ideas to play (opt-in) | Passive |
+| 9 | `signup_approved` | **You're in** · Set up your profile and find a plan. | The person waiting | `approve_signup` | Right away | Always on (asked for while waiting) | Active |
+| 10 | `winback` | **4 plans at Tec this week** · 2 basketball. Room for one more? | Inactive people who opted in | Daily job | 5 PM campus time, Tue–Thu; at most 1 every 14 days | Ideas to play (opt-in) | Passive |
 | 11 | `saved_soon` | **Still room in After-work hoops** · Starts in 2 h · room for 3 | People who saved a game they haven't joined | 2 h before start | Cron | A spot opens up | Passive |
 | 12 | `chat_mention` | *(Messages style)* **Sunday pickup soccer** · Maya C. mentioned you: @Sam L. can you bring the ball? | Each member the message mentions | New message with a mention | Right away, never merged, even in quiet hours | Always on, even with the chat switch off or the game muted (§3.5) | Active |
 | 13 | `host_assigned` | **You're hosting Open Valorant** · Add a party code or Discord so everyone can get in. | The new host of an online weekly open plan | First to join, or the last host left | 10 seconds; dropped if someone else takes over first | Updates on games you host | Active |
@@ -550,18 +550,18 @@ Spanish is a first draft for Ricardo.
 
 | Kind | English | Spanish |
 |---|---|---|
-| `game_cancelled` | **{game} was cancelled** · {host} cancelled it. Find another game? | **Se canceló {game}** · {host} lo canceló. ¿Buscas otro partido? |
+| `game_cancelled` | **{game} was cancelled** · {host} cancelled it. Find another plan? | **Se canceló {game}** · {host} lo canceló. ¿Buscas otro plan? |
 | `game_changed` | **{game} changed** · Now {time} at {place} | **{game} cambió** · Ahora {time} en {place} |
 | `reminder` | **Starts in 30 min** · {game} · {meet_point or place} | **Empieza en 30 min** · {game} · {meet_point or place} |
 | `host_update` | **{name} joined** · {game} · {n} spots left | **{name} se unió** · {game} · quedan {n} lugares |
-| `game_full` | **Your game is full** · {n} of {n} going for {game} | **Tu partido está lleno** · {n} de {n} van a {game} |
+| `game_full` | **Your plan is full** · {n} of {n} going for {game} | **Tu plan está lleno** · {n} de {n} van a {game} |
 | `host_assigned` | **You're hosting {game}** · Add a party code or Discord so everyone can get in. | **Te toca organizar {game}** · Agrega el código o Discord para que todos puedan entrar. |
 | `spot_open` | **A spot opened** · {game} · {when} | **Se abrió un lugar** · {game} · {when} |
-| `interest_match` | **New {sport} game at {campus}** · {game} · {when} · room for {n} | **Nuevo partido de {sport} en {campus}** · {game} · {when} · hay lugar para {n} |
+| `interest_match` | **New {sport} plan at {campus}** · {game} · {when} · room for {n} | **Nuevo plan de {sport} en {campus}** · {game} · {when} · hay lugar para {n} |
 | `chat_message` | **{game}** · {name}: {body} | **{game}** · {name}: {body} |
 | `chat_mention` | **{game}** · {name} mentioned you: {body} | **{game}** · {name} te mencionó: {body} |
-| `signup_approved` | **You're in** · Set up your profile and find a game. | **Ya estás dentro** · Completa tu perfil y encuentra un partido. |
-| `winback` | **{n} games at {campus} this week** · {k} {sport}. Room for one more? | **{n} partidos en {campus} esta semana** · {k} de {sport}. ¿Hay lugar para uno más? |
+| `signup_approved` | **You're in** · Set up your profile and find a plan. | **Ya estás dentro** · Completa tu perfil y encuentra un plan. |
+| `winback` | **{n} plans at {campus} this week** · {k} {sport}. Room for one more? | **{n} planes en {campus} esta semana** · {k} de {sport}. ¿Hay lugar para uno más? |
 | `saved_soon` | **Still room in {game}** · Starts in 2 h · room for {n} | **Aún hay lugar en {game}** · Empieza en 2 h · hay lugar para {n} |
 
 Times use the campus's time zone and the device's 12/24-hour style as reported at registration.

@@ -32,13 +32,13 @@ test("language follows the phone", () => {
 test("english and spanish templates name the game", () => {
     const cancelled = renderAlert("game_cancelled", "en-US", game, {});
     assert.equal(cancelled.title, "Sunday pickup soccer was cancelled");
-    assert.equal(cancelled.body, "Sam L. cancelled it. Find another game?");
+    assert.equal(cancelled.body, "Sam L. cancelled it. Find another plan?");
     const spanish = renderAlert("game_cancelled", "es-MX", game, {});
     assert.equal(spanish.title, "Se canceló Sunday pickup soccer");
     assert.match(spanish.body, /Sam L\./);
 
     const full = renderAlert("game_full", "en", game, { going: 10, capacity: 10 });
-    assert.equal(full.title, "Your game is full");
+    assert.equal(full.title, "Your plan is full");
     assert.equal(full.body, "10 of 10 going for Sunday pickup soccer");
 
     const approved = renderAlert("signup_approved", "es", {}, {});
@@ -210,7 +210,7 @@ test("chat asks the extension to redraw it and a passive kind is quiet", () => {
     }, { token: "abc", environment: "production", locale: "en-US" });
     assert.equal(winback.headers["apns-priority"], "5");
     assert.equal((winback.body.aps as { "interruption-level": string })["interruption-level"], "passive");
-    assert.equal((winback.body.aps as { alert: { title: string } }).alert.title, "4 games at Tec this week");
+    assert.equal((winback.body.aps as { alert: { title: string } }).alert.title, "4 plans at Tec this week");
 });
 
 test("a long chat stays under the APNs limit", () => {
@@ -332,5 +332,22 @@ test("communication summaries omit names while plain fallback alerts retain them
         assert.equal(push.body.body, summary);
         const aps = push.body.aps as { alert: { body: string } };
         assert.match(aps.alert.body, /Ari P\./);
+    }
+});
+
+test("alerts say plan, and count one spot as one", () => {
+    const changed = { joined: ["Ari P."] };
+    assert.equal(renderAlert("host_update", "en", { ...game, spots_left: 1 }, changed).body, "Sunday pickup soccer · 1 spot left");
+    assert.equal(renderAlert("host_update", "es", { ...game, spots_left: 1 }, changed).body, "Sunday pickup soccer · queda 1 lugar");
+    assert.equal(renderAlert("host_update", "es", { ...game, spots_left: 2 }, changed).body, "Sunday pickup soccer · quedan 2 lugares");
+    assert.equal(renderAlert("winback", "en", { ...game, campus: "Tec" }, { games: 1 }).title, "1 plan at Tec this week");
+    assert.equal(renderAlert("winback", "es", { ...game, campus: "Tec" }, { games: 3 }).title, "3 planes en Tec esta semana");
+    const plain = { ...game, title: "Hoops", sport_en: "Basketball", sport_es: "Básquetbol" };
+    for (const kind of ["game_cancelled", "game_changed", "reminder", "host_update", "game_full", "host_assigned",
+        "spot_open", "interest_match", "signup_approved", "winback", "saved_soon"]) {
+        for (const locale of ["en", "es"]) {
+            const alert = renderAlert(kind, locale, plain, {});
+            assert.doesNotMatch(`${alert.title} ${alert.body}`, /\b(games?|partidos?|juegos?)\b/i, `${kind} ${locale}`);
+        }
     }
 });

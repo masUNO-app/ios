@@ -12,61 +12,42 @@ struct OnlineMapView: View {
     var mapViewModel: EventMapViewModel
     var now: Date
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let lobbies = lobbies
         let home = homeCountry(in: lobbies)
 
-        ZStack {
-            Theme.background
-            // The sea: a soft blue wash.
-            LinearGradient(
-                colors: [Color(.sportPadel).opacity(0.2), Color(.sportVolleyball).opacity(0.14)],
-                startPoint: .top, endPoint: .bottom
-            )
-            ForEach(WorldLand.Region.allCases) { region in
-                LandDots(camera: model.camera, region: region)
-                    .fill(Self.color(of: region).opacity(colorScheme == .dark ? 0.6 : 0.85))
+        OnlineMapDrawing(model: model, lobbies: lobbies, home: home)
+            .contentShape(.rect)
+            .simultaneousGesture(pan)
+            .simultaneousGesture(pinch(country: lobbies.place(model.openCountry)))
+            .ignoresSafeArea()
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { model.sizeChanged($0, home: home) }
+            .onChange(of: home?.id) { _, _ in model.openIfNeeded(home: home) }
+            .overlay(alignment: .top) {
+                header(lobbies, home: home)
+                    .frame(maxWidth: Theme.columnWidth)
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 8)
+                    .dynamicTypeSize(...EventMapView.overlayTypeCap)
             }
-            .accessibilityHidden(true)
-            OnlineMapLayout(camera: model.camera) {
-                ForEach(shownPlaces(in: lobbies)) { place in
-                    bubble(place, in: lobbies, home: home)
-                        .layoutValue(key: DrawingPoint.self, value: place.point)
+            .overlay { emptyOrFailedCard(lobbies) }
+            #if DEBUG
+            // `-screen online-us`: the United States' cities; `online-city`: Chicagoland's lobbies.
+            .task(id: lobbies.places.count) {
+                let screen = UserDefaults.standard.string(forKey: "screen")
+                guard screen == "online-us" || screen == "online-city", let us = lobbies.place("us") else { return }
+                try? await Task.sleep(for: .seconds(1))
+                model.showCountry(us, cities: lobbies.cities(in: "us"))
+                if screen == "online-city", let city = lobbies.place("chicagoland") {
+                    try? await Task.sleep(for: .seconds(1))
+                    model.showCity(city)
                 }
             }
-        }
-        .contentShape(.rect)
-        .simultaneousGesture(pan)
-        .simultaneousGesture(pinch(country: lobbies.place(model.openCountry)))
-        .ignoresSafeArea()
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { model.sizeChanged($0, home: home) }
-        .onChange(of: home?.id) { _, _ in model.openIfNeeded(home: home) }
-        .overlay(alignment: .top) {
-            header(lobbies, home: home)
-                .frame(maxWidth: Theme.columnWidth)
-                .padding(.horizontal, Theme.gutter)
-                .padding(.top, 8)
-                .dynamicTypeSize(...EventMapView.overlayTypeCap)
-        }
-        .overlay { emptyOrFailedCard(lobbies) }
-        #if DEBUG
-        // `-screen online-us`: the United States' cities; `online-city`: Chicagoland's lobbies.
-        .task(id: lobbies.places.count) {
-            let screen = UserDefaults.standard.string(forKey: "screen")
-            guard screen == "online-us" || screen == "online-city", let us = lobbies.place("us") else { return }
-            try? await Task.sleep(for: .seconds(1))
-            model.showCountry(us, cities: lobbies.cities(in: "us"))
-            if screen == "online-city", let city = lobbies.place("chicagoland") {
-                try? await Task.sleep(for: .seconds(1))
-                model.showCity(city)
+            #endif
+            .sheet(item: $model.listedCity) { city in
+                OnlineLobbyListView(city: city, mapViewModel: mapViewModel) { appViewModel.path.append(.game($0)) }
             }
-        }
-        #endif
-        .sheet(item: $model.listedCity) { city in
-            OnlineLobbyListView(city: city, mapViewModel: mapViewModel) { appViewModel.path.append(.game($0)) }
-        }
     }
 
     // MARK: Data
@@ -83,45 +64,6 @@ struct OnlineMapView: View {
     /// Your campus's country; the first one on the drawing before the server says which.
     private func homeCountry(in lobbies: OnlineLobbies) -> OnlineMapPlace? {
         lobbies.place(store.campus?.country) ?? lobbies.countries.first
-    }
-
-    /// Countries, or the open country's cities.
-    private func shownPlaces(in lobbies: OnlineLobbies) -> [OnlineMapPlace] {
-        guard let country = model.openCountry else { return lobbies.countries }
-        return lobbies.cities(in: country)
-    }
-
-    /// Each continent's dots.
-    static func color(of region: WorldLand.Region) -> Color {
-        switch region {
-        case .farNorth: Color(.person6)
-        case .northAmerica: Color(.person3)
-        case .centralAmerica: Color(.person1)
-        case .southAmerica: Color(.person4)
-        case .europe: Color(.person2)
-        case .africa: Color(.person7)
-        case .asia: Color(.person5)
-        case .oceania: Color(.sportPadel)
-        }
-    }
-
-    // MARK: Bubbles
-
-    private func bubble(_ place: OnlineMapPlace, in lobbies: OnlineLobbies, home: OnlineMapPlace?) -> some View {
-        let count = lobbies.count(in: place)
-        let peers = place.kind == .country ? lobbies.countries : lobbies.cities(in: place.parentID ?? "")
-        let country = place.kind == .country ? place.id : place.parentID
-        return OnlineBubble(
-            place: place, count: count,
-            heat: Double(count) / Double(lobbies.busiest(peers)),
-            isDimmed: home != nil && country != home?.id,
-            isHighlighted: model.highlightedCity == place.id
-        ) {
-            switch place.kind {
-            case .country: model.showCountry(place, cities: lobbies.cities(in: place.id))
-            case .city: model.showCity(place)
-            }
-        }
     }
 
     // MARK: Header
@@ -203,6 +145,75 @@ struct OnlineMapView: View {
         MagnifyGesture()
             .onChanged { model.magnifyChanged($0.magnification, anchor: $0.startLocation, country: country) }
             .onEnded { _ in model.magnifyEnded() }
+    }
+}
+
+/// The sea, the land and the bubbles. Its own view because it reads the camera, which moves on every
+/// frame of a pan or zoom: only this is redrawn then, and the lobbies aren't sorted out again.
+private struct OnlineMapDrawing: View {
+    var model: OnlineMapViewModel
+    var lobbies: OnlineLobbies
+    /// Your campus's country, the bright one.
+    var home: OnlineMapPlace?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            Theme.background
+            // The sea: a soft blue wash.
+            LinearGradient(
+                colors: [Color(.sportPadel).opacity(0.2), Color(.sportVolleyball).opacity(0.14)],
+                startPoint: .top, endPoint: .bottom
+            )
+            ForEach(WorldLand.Region.allCases) { region in
+                LandDots(camera: model.camera, region: region)
+                    .fill(Self.color(of: region).opacity(colorScheme == .dark ? 0.6 : 0.85))
+            }
+            .accessibilityHidden(true)
+            OnlineMapLayout(camera: model.camera) {
+                ForEach(shownPlaces) { place in
+                    bubble(place)
+                        .layoutValue(key: DrawingPoint.self, value: place.point)
+                }
+            }
+        }
+    }
+
+    /// Countries, or the open country's cities.
+    private var shownPlaces: [OnlineMapPlace] {
+        guard let country = model.openCountry else { return lobbies.countries }
+        return lobbies.cities(in: country)
+    }
+
+    /// Each continent's dots.
+    private static func color(of region: WorldLand.Region) -> Color {
+        switch region {
+        case .farNorth: Color(.person6)
+        case .northAmerica: Color(.person3)
+        case .centralAmerica: Color(.person1)
+        case .southAmerica: Color(.person4)
+        case .europe: Color(.person2)
+        case .africa: Color(.person7)
+        case .asia: Color(.person5)
+        case .oceania: Color(.sportPadel)
+        }
+    }
+
+    private func bubble(_ place: OnlineMapPlace) -> some View {
+        let count = lobbies.count(in: place)
+        let peers = place.kind == .country ? lobbies.countries : lobbies.cities(in: place.parentID ?? "")
+        let country = place.kind == .country ? place.id : place.parentID
+        return OnlineBubble(
+            place: place, count: count,
+            heat: Double(count) / Double(lobbies.busiest(peers)),
+            isDimmed: home != nil && country != home?.id,
+            isHighlighted: model.highlightedCity == place.id
+        ) {
+            switch place.kind {
+            case .country: model.showCountry(place, cities: lobbies.cities(in: place.id))
+            case .city: model.showCity(place)
+            }
+        }
     }
 }
 

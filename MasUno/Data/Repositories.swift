@@ -11,6 +11,8 @@ nonisolated enum GameChanges: Equatable, Sendable {
     case games(Set<UUID>)
     /// Too many to list, such as a bulk change on the server: re-read everything on screen.
     case unlisted
+    /// The channel is open, so pings arrive from here on. Not a change by itself.
+    case connected
 }
 
 /// Games: `game_cards`, `game_attendees`, `game_activity` and the game RPCs.

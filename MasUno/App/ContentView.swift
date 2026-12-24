@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var language = LanguageSettings.shared
     @State private var appearance = AppearanceSettings.shared
     @Environment(\.scenePhase) private var scenePhase
+    @State private var returns = ReturnTracker()
     private let services: AppServices
     private let notifications: NotificationCenterBridge
 
@@ -65,17 +66,20 @@ struct ContentView: View {
                 Task { await loadSignedIn() }
             }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase) { old, phase in
+            let isBack = returns.isBack(from: old, to: phase)
             if phase == .active {
                 language.refreshDeviceLanguage()
                 Task {
                     await appViewModel.finishPendingSignOutIfNeeded()
                     guard appViewModel.session == .signedIn || appViewModel.session == .guest else { return }
-                    // Browsing while in line: the team may have let them in since.
-                    if appViewModel.session == .guest, appViewModel.isWaitingInLine {
-                        try? await appViewModel.auth.refreshStatus()
+                    if isBack {
+                        // Browsing while in line: the team may have let them in since.
+                        if appViewModel.session == .guest, appViewModel.isWaitingInLine {
+                            try? await appViewModel.auth.refreshStatus()
+                        }
+                        await store.refresh()
                     }
-                    await store.refresh()
                     if appViewModel.session == .signedIn {
                         await appViewModel.push?.refreshRegistration(force: false)
                     }
@@ -174,7 +178,13 @@ struct ContentView: View {
         appViewModel.push?.onOpen = { url in
             appViewModel.deliverPushRoute(url)
         }
-        appViewModel.push?.onRefreshGame = { id in Task { await store.loadGame(id) } }
+        appViewModel.push?.onRefreshGame = { id in
+            Task {
+                async let game: Void = store.loadGame(id)
+                async let unread: Void = store.refreshUnread()
+                _ = await (game, unread)
+            }
+        }
         await appViewModel.start()
         store.isChatEnabled = appViewModel.config.chatEnabled
         store.areGIFsEnabled = appViewModel.config.gifsEnabled
@@ -277,4 +287,18 @@ struct NoticeBanner: View {
 
 #Preview {
     ContentView()
+}
+
+/// Tells a real return to the app from a moment of being inactive (Control Center, the notification
+/// shade, a system alert). Only a return re-checks everything on screen, which empties it first.
+struct ReturnTracker {
+    private var wasInBackground = false
+
+    /// - Returns: Whether the app just became active after being in the background.
+    mutating func isBack(from old: ScenePhase, to new: ScenePhase) -> Bool {
+        if old == .background || new == .background { wasInBackground = true }
+        guard new == .active, wasInBackground else { return false }
+        wasInBackground = false
+        return true
+    }
 }

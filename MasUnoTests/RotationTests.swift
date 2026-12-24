@@ -193,4 +193,23 @@ struct RotationTests {
         form.players = 8
         #expect(form.rotationError == nil)
     }
+
+    @Test func groupsAreAskedForAgainUntilTheyAreOut() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func round(_ index: Int, out: Bool) -> RotationRound {
+            let begins = start.addingTimeInterval(Double(index) * 3600)
+            return RotationRound(index: index, startsAt: begins, endsAt: begins.addingTimeInterval(3000),
+                                 revealsAt: begins.addingTimeInterval(-300), groups: out ? [] : nil)
+        }
+        let plan = RotationPlan(rounds: [round(0, out: false), round(1, out: false)])
+        // Before the first round's groups come out: wait for them.
+        #expect(plan.nextCheck(now: start.addingTimeInterval(-900), tries: 0) == 600)
+        // Due, but this phone's clock is ahead of the server: ask again soon, then less often.
+        #expect(plan.nextCheck(now: start.addingTimeInterval(-299), tries: 0) == 5)
+        #expect(plan.nextCheck(now: start, tries: 2) == 20)
+        #expect(plan.nextCheck(now: start, tries: 50) == 60)
+        // The first round is over without groups: on to the second.
+        #expect(plan.nextCheck(now: start.addingTimeInterval(3000), tries: 0) == 300)
+        #expect(RotationPlan(rounds: [round(0, out: true)]).nextCheck(now: start, tries: 0) == nil)
+    }
 }

@@ -190,8 +190,12 @@ struct LeaderboardView: View {
     private func load() async {
         error = nil
         do {
-            board = try await store.propsLeaderboard(prop: prop, filter: filter)
+            let loaded = try await store.propsLeaderboard(prop: prop, filter: filter)
+            guard !Task.isCancelled else { return }
+            board = loaded
         } catch {
+            // Switching prop or filter cancels the last load. That's no failure to show.
+            guard !Task.isCancelled, !OperationCancellation.isCancellation(error) else { return }
             board = nil
             self.error = (error as? DomainError)?.message ?? DomainError.unknown("").message
         }
