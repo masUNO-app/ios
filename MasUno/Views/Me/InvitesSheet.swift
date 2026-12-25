@@ -17,7 +17,10 @@ struct InvitesSheet: View {
                 ) { dismiss() }
 
                 if store.invites.isEmpty {
-                    EmptyCard(title: "No invites yet", message: "Pull down on Me to try again.") {}
+                    EmptyCard(title: "No invites yet", message: "They may not have loaded.") {
+                        Button("Try again") { Task { await store.loadInvites() } }
+                            .pill(.secondary)
+                    }
                 } else {
                     VStack(spacing: 0) {
                         ForEach(store.invites) { invite in

@@ -13,6 +13,10 @@ final class WhoIsGoingUITests: XCTestCase {
         assertHittable(menu, "The first person's menu button")
         XCTAssertGreaterThanOrEqual(menu.frame.width, 30, "\(menu.frame)")
 
+        // Everything on a row is in what VoiceOver reads for it.
+        let newcomer = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Ricardo T.", "New here")).firstMatch
+        XCTAssertTrue(newcomer.waitForExistence(timeout: 10), "New here is read with the person's name")
+
         // Near the top edge, then near the left edge: both off the glyph.
         for offset in [CGVector(dx: 0.5, dy: 0.15), CGVector(dx: 0.15, dy: 0.5)] {
             menu.coordinate(withNormalizedOffset: offset).tap()

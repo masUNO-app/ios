@@ -76,6 +76,20 @@ nonisolated struct RotationRound: Identifiable, Hashable, Sendable {
 nonisolated struct RotationPlan: Hashable, Sendable {
     var rounds: [RotationRound]
 
+    /// Seconds until it's worth asking for the groups again, or nil once every round has them or is
+    /// over. A round that's due but still without groups (this phone's clock runs ahead, or there
+    /// weren't enough players) is asked for again, less often each time.
+    /// - Parameter tries: How many times in a row the last answer changed nothing.
+    func nextCheck(now: Date, tries: Int) -> TimeInterval? {
+        guard let next = rounds.first(where: { $0.groups == nil && $0.endsAt > now }) else { return nil }
+        return max(next.revealsAt.timeIntervalSince(now), Self.retryDelay(tries: tries))
+    }
+
+    /// 5, 10, 20, 40, then 60 seconds.
+    static func retryDelay(tries: Int) -> TimeInterval {
+        min(5 * pow(2, Double(min(tries, 4))), 60)
+    }
+
     /// Where `person` plays in a round: the station (from 1) and the rest of the group.
     func group(of person: UUID, in round: RotationRound) -> (station: Int, people: [PersonSummary])? {
         guard let groups = round.groups,

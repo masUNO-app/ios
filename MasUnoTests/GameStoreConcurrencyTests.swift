@@ -1,5 +1,6 @@
 import Foundation
 import MapKit
+import SwiftUI
 import Testing
 @testable import masUNO
 
@@ -370,4 +371,76 @@ struct GameStoreConcurrencyTests {
         print("Map grouping synthetic \(count) games: \(duration), \(groups.count) groups (Debug simulator; not a device budget)")
     }
 
+    // MARK: Offline and reconnecting (1.2.2)
+
+    @Test func aHeldReadThatFailedOfflineClearsOnTheNextGoodRefresh() async {
+        games.batchRead = { _ in throw DomainError.offline }
+        await store.refresh()
+        #expect(store.isOffline)
+        games.batchRead = nil
+        await store.refresh()
+        #expect(!store.isOffline)
+    }
+
+    @Test func aFailureOnAPlanYouLeftBehindClearsOnTheNextGoodRefresh() async {
+        games.gameRead = { _ in throw DomainError.offline }
+        await store.loadGame(UUID())
+        #expect(store.isOffline)
+        await store.refresh()
+        #expect(!store.isOffline)
+    }
+
+    @Test func aPlanStillOnScreenIsReadAgainAfterAnOfflineFailure() async {
+        let id = MockFixtures.GameID.going
+        var reads = 0
+        games.gameRead = { [backend] id in
+            reads += 1
+            if reads == 1 { throw DomainError.offline }
+            return try await backend.fetchGame(id: id)
+        }
+        store.retainGames([id])
+        await store.loadGame(id)
+        #expect(store.isOffline)
+        await store.refresh()
+        #expect(reads == 2)
+        #expect(!store.isOffline)
+    }
+
+    @Test func aChannelThatDropsCatchesUpOnceItIsOpenAgain() async throws {
+        await games.changesReady.wait()
+        let first = try #require(games.changeSink)
+        first.yield(.connected)
+        // The first opening has nothing to catch up on.
+        try await Task.sleep(for: .milliseconds(1200))
+        let calls = games.mapCalls
+        games.changeSink = nil
+        first.finish()
+        var reopened: AsyncStream<GameChanges>.Continuation?
+        for _ in 0..<100 where reopened == nil {
+            try await Task.sleep(for: .milliseconds(100))
+            reopened = games.changeSink
+        }
+        #expect(games.mapCalls == calls, "Nothing is read before pings arrive again")
+        try #require(reopened).yield(.connected)
+        for _ in 0..<50 where games.mapCalls == calls { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(games.mapCalls == calls + 1)
+        store.reset()
+    }
+
+    @Test func onlyAReturnFromTheBackgroundCounts() {
+        var returns = ReturnTracker()
+        let phases: [ScenePhase] = [
+            .inactive, .active,                             // launch
+            .inactive, .active,                             // Control Center or an alert
+            .inactive, .background, .inactive, .active,     // left and came back
+            .inactive, .active,
+        ]
+        let backs = zip(phases, phases.dropFirst()).map { old, new in returns.isBack(from: old, to: new) }
+        #expect(backs == [false, false, false, false, false, false, true, false, false])
+    }
+
+    @Test func onlyARefusalEndsTheSession() {
+        for status in [400, 401, 403] { #expect(LiveAuthService.endsSession(status: status)) }
+        for status in [408, 429, 500, 502, 503, 504] { #expect(!LiveAuthService.endsSession(status: status)) }
+    }
 }

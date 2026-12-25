@@ -253,7 +253,18 @@ final class LiveGameRepository: GameRepository {
                             let pings = channel.broadcastStream(event: "changed")
                             do {
                                 try await channel.subscribeWithError()
-                                for await message in pings { continuation.yield(Self.changes(in: message)) }
+                                continuation.yield(.connected)
+                                await withTaskGroup(of: Void.self) { group in
+                                    group.addTask { for await message in pings { continuation.yield(Self.changes(in: message)) } }
+                                    // The pings don't end when the connection drops, and the library
+                                    // rejoins without saying so. Ending here lets the store open a new
+                                    // channel and catch up on what it missed.
+                                    group.addTask {
+                                        for await status in channel.statusChange where status != .subscribed { return }
+                                    }
+                                    await group.next()
+                                    group.cancelAll()
+                                }
                             } catch {
                                 Self.logger.error("Games channel \(name, privacy: .public) didn't connect: \(error.localizedDescription, privacy: .public)")
                             }

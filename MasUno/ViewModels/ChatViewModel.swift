@@ -161,7 +161,9 @@ final class ChatViewModel {
         var lastDay: Date?
         var previous: ChatMessage?
         for (date, row) in timeline {
-            let day = calendar.startOfDay(for: date)
+            // Never back a day: an unsent message from yesterday stays at the end, under today.
+            // A second "Yesterday" there would also repeat the first one's row ID.
+            let day = max(calendar.startOfDay(for: date), lastDay ?? .distantPast)
             if day != lastDay {
                 rows.append(.day(day))
                 lastDay = day

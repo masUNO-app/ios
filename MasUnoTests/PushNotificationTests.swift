@@ -483,6 +483,26 @@ struct PushNotificationServiceTests {
         #expect(messages.last?.body == "On my way")
     }
 
+    @Test func aReplyThatFailsSaysSoAndKeepsTheText() async throws {
+        let gameID = MockFixtures.GameID.going
+        backend.nextError = .offline
+        await service.handle(action: "REPLY", payload: NotificationPayload(kind: "chat_message", gameID: gameID), reply: "On my way")
+        let notice = try #require(system.requests.first?.content)
+        #expect(system.requests.count == 1)
+        #expect(notice.title == "Your reply didn't send")
+        #expect(notice.body == "On my way")
+        let route = NotificationPayload(userInfo: notice.userInfo)?.routeURL()
+        #expect(route == URL(string: "masuno://game/\(gameID.uuidString)/chat"))
+    }
+
+    @Test func joiningFromANotificationRefreshesTheOpenApp() async {
+        let gameID = MockFixtures.GameID.open
+        var refreshed: [UUID] = []
+        service.onRefreshGame = { refreshed.append($0) }
+        await service.handle(action: "COUNT_ME_IN", payload: NotificationPayload(kind: "spot_open", gameID: gameID), reply: nil)
+        #expect(refreshed == [gameID])
+    }
+
     @Test func countMeInJoinsTheGame() async throws {
         let gameID = MockFixtures.GameID.open
         var opened: [URL?] = []

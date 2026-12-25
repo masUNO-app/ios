@@ -26,10 +26,21 @@ struct RotationSection: View {
         }
         // Again when people come or go, and as each round's groups come out.
         .task(id: "\(event.id)-\(event.goingCount)-\(event.startsAt.timeIntervalSince1970)-\(rotation.hashValue)") {
+            var tries = 0
             while !Task.isCancelled {
-                plan = try? await store.rotationPlan(event.id)
-                guard let next = plan?.rounds.first(where: { $0.groups == nil && $0.revealsAt > .now })?.revealsAt else { return }
-                try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow)))
+                let wait: TimeInterval
+                if let fresh = try? await store.rotationPlan(event.id) {
+                    tries = fresh == plan ? tries + 1 : 0
+                    plan = fresh
+                    guard !event.isCancelled, let next = fresh.nextCheck(now: .now, tries: tries) else { return }
+                    wait = next
+                } else {
+                    // Keep what's on screen and try again, but not forever.
+                    tries += 1
+                    guard tries <= 6 else { return }
+                    wait = RotationPlan.retryDelay(tries: tries - 1)
+                }
+                do { try await Task.sleep(for: .seconds(wait)) } catch { return }
             }
         }
         .sheet(item: $propsFor) { PropsSheet(gameID: event.id, round: $0.round, station: $0.station) }

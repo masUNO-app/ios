@@ -46,10 +46,11 @@ final class LiveAuthService: AuthService {
         do {
             let session = try await client.auth.session
             try await refreshState(userID: session.user.id)
-        } catch is AuthError {
+        } catch let error as AuthError where Self.endsSession(error) {
             sessionEnded()
         } catch {
-            // No connection isn't a lost session: keep it, and the map shows the last games.
+            // No connection, or a server that's down or busy, isn't a lost session: keep it, and
+            // the map shows the last games.
             if state == .loading { state = .signedIn(userID: saved.user.id) }
         }
     }
@@ -242,6 +243,20 @@ final class LiveAuthService: AuthService {
             isPending = status == "pending"
         }
         state = AuthState(profile: rows.first, isPending: isPending, userID: id)
+    }
+
+    /// Whether an auth failure means the session is over. A timeout, a rate limit or a server error
+    /// says nothing about the session, and neither does a refresh that a newer session replaced.
+    static func endsSession(_ error: AuthError) -> Bool {
+        switch error {
+        case .api(_, _, _, let response): endsSession(status: response.statusCode)
+        case .refreshDiscarded: false
+        default: true
+        }
+    }
+
+    static func endsSession(status: Int) -> Bool {
+        (400..<500).contains(status) && status != 408 && status != 429
     }
 
     /// The session is gone. If there was an account in use and nobody asked for this, it expired.

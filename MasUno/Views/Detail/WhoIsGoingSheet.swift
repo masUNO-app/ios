@@ -128,7 +128,8 @@ struct WhoIsGoingSheet: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: String.app("\(spoken.joined(separator: ", ")), class of \(String(person.gradYear))")
                 + (activity.map { ", " + $0 } ?? "")
-                + (topProp.map { ", " + String.app("\($0.prop.name) from \($0.people) people") } ?? "")))
+                + (topProp.map { ", " + String.app("\($0.prop.name) from \($0.people) people") } ?? "")
+                + (isNew ? ", " + String.app("New here") : "")))
             .accessibilityActions { if !isMe { reportAndBlock(person) } }
 
             if !isMe {

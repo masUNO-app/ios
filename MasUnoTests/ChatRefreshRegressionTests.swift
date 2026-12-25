@@ -105,6 +105,26 @@ struct ChatRefreshRegressionTests {
         #expect(chat.messages.contains { $0.id == anchor.id })
     }
 
+    @Test func anUnsentMessageFromAnEarlierDayKeepsOneHeaderPerDay() async throws {
+        let gameID = MockFixtures.GameID.going
+        var page = Array(try await backend.fetchMessages(gameID: gameID, before: nil, limit: 50).suffix(2))
+        try #require(page.count == 2)
+        // The send fails today; the newest message is from two days later.
+        page[0].createdAt = .now.addingTimeInterval(-5)
+        page[1].createdAt = .now.addingTimeInterval(2 * 86400)
+        let messages = page
+        repository.latest = { messages }
+        repository.incremental = { [] }
+        await chat.reload(in: store)
+        chat.draft = "See you there"
+        backend.nextError = .offline
+        chat.send(in: store)
+        for _ in 0..<50 where chat.pending.first?.error == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let rows = chat.rows(in: store, activity: [])
+        #expect(Set(rows.map(\.id)).count == rows.count)
+        guard case .pending? = rows.last else { Issue.record("The unsent message stays at the end"); return }
+    }
+
     @Test func restoringHistoryStopsOnAnOlderPageFailure() async throws {
         for index in 1...60 {
             backend.now += 1

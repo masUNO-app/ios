@@ -120,6 +120,11 @@ function sportLabel(context: NotificationContext, payload: NotificationPayloadDa
     return context.sport_en || payload.sport_en || context.sport || payload.sport || "";
 }
 
+/** "1 spot", "3 spots". */
+function counted(count: number, one: string, many: string): string {
+    return `${count} ${count === 1 ? one : many}`;
+}
+
 function spots(context: NotificationContext, payload: NotificationPayloadData): number {
     return context.spots_left ?? payload.spots_left ?? 0;
 }
@@ -143,6 +148,7 @@ export function renderAlert(
     const sport = sportLabel(context, payload, language);
     const room = spots(context, payload);
     const capacity = payload.capacity ?? context.capacity ?? 0;
+    const games = payload.games ?? context.games ?? 0;
     const going = payload.going ?? context.going_count ?? capacity;
 
     if (kind === "chat_mention") {
@@ -165,7 +171,7 @@ export function renderAlert(
     if (language === "es") {
         switch (kind) {
             case "game_cancelled":
-                return { title: `Se canceló ${game}`, body: `${host} lo canceló. ¿Buscas otro partido?` };
+                return { title: `Se canceló ${game}`, body: `${host} lo canceló. ¿Buscas otro plan?` };
             case "game_changed":
                 return { title: `${game} cambió`, body: `Ahora ${when} en ${place}` };
             case "reminder":
@@ -173,21 +179,21 @@ export function renderAlert(
             case "host_update":
                 return hostUpdate(language, game, room, payload);
             case "game_full":
-                return { title: "Tu partido está lleno", body: `${going} de ${capacity} van a ${game}` };
+                return { title: "Tu plan está lleno", body: `${going} de ${capacity} van a ${game}` };
             case "host_assigned":
                 return { title: `Te toca organizar ${game}`, body: "Agrega el código o Discord para que todos puedan entrar." };
             case "spot_open":
                 return { title: "Se abrió un lugar", body: `${game} · ${when}` };
             case "interest_match":
                 return {
-                    title: `Nuevo partido de ${sport} en ${campus}`,
+                    title: `Nuevo plan de ${sport} en ${campus}`,
                     body: `${game} · ${when} · hay lugar para ${room}`,
                 };
             case "signup_approved":
-                return { title: "Ya estás dentro", body: "Completa tu perfil y encuentra un partido." };
+                return { title: "Ya estás dentro", body: "Completa tu perfil y encuentra un plan." };
             case "winback":
                 return {
-                    title: `${payload.games ?? context.games ?? 0} partidos en ${campus} esta semana`,
+                    title: `${counted(games, "plan", "planes")} en ${campus} esta semana`,
                     body: `${payload.sport_games ?? context.sport_games ?? 0} de ${sport}. ¿Hay lugar para uno más?`,
                 };
             case "saved_soon":
@@ -199,7 +205,7 @@ export function renderAlert(
 
     switch (kind) {
         case "game_cancelled":
-            return { title: `${game} was cancelled`, body: `${host} cancelled it. Find another game?` };
+            return { title: `${game} was cancelled`, body: `${host} cancelled it. Find another plan?` };
         case "game_changed":
             return { title: `${game} changed`, body: `Now ${when} at ${place}` };
         case "reminder":
@@ -207,21 +213,21 @@ export function renderAlert(
         case "host_update":
             return hostUpdate(language, game, room, payload);
         case "game_full":
-            return { title: "Your game is full", body: `${going} of ${capacity} going for ${game}` };
+            return { title: "Your plan is full", body: `${going} of ${capacity} going for ${game}` };
         case "host_assigned":
             return { title: `You're hosting ${game}`, body: "Add a party code or Discord so everyone can get in." };
         case "spot_open":
             return { title: "A spot opened", body: `${game} · ${when}` };
         case "interest_match":
             return {
-                title: `New ${sport} game at ${campus}`,
+                title: `New ${sport} plan at ${campus}`,
                 body: `${game} · ${when} · room for ${room}`,
             };
         case "signup_approved":
-            return { title: "You're in", body: "Set up your profile and find a game." };
+            return { title: "You're in", body: "Set up your profile and find a plan." };
         case "winback":
             return {
-                title: `${payload.games ?? context.games ?? 0} games at ${campus} this week`,
+                title: `${counted(games, "plan", "plans")} at ${campus} this week`,
                 body: `${payload.sport_games ?? context.sport_games ?? 0} ${sport}. Room for one more?`,
             };
         case "saved_soon":
@@ -250,9 +256,9 @@ function hostUpdate(
     if (language === "es") {
         if (joined.length) parts.push(`${joinNames(joined, language)} ${joined.length > 1 ? "se unieron" : "se unió"}`);
         if (left.length) parts.push(`${joinNames(left, language)} ${left.length > 1 ? "se fueron" : "se fue"}`);
-        return { title: parts.join(", ") || "Cambió tu juego", body: `${game} · quedan ${room} lugares` };
+        return { title: parts.join(", ") || "Cambió tu plan", body: `${game} · ${room === 1 ? "queda" : "quedan"} ${counted(room, "lugar", "lugares")}` };
     }
     if (joined.length) parts.push(`${joinNames(joined, language)} joined`);
     if (left.length) parts.push(`${joinNames(left, language)} left`);
-    return { title: parts.join(", ") || "Your game changed", body: `${game} · ${room} spots left` };
+    return { title: parts.join(", ") || "Your plan changed", body: `${game} · ${counted(room, "spot", "spots")} left` };
 }

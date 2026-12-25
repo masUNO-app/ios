@@ -56,14 +56,15 @@ final class GameFormViewModel {
 
     /// - Parameter template: "Run it back": a new game that starts from an earlier one's sport,
     ///   name, place and details. The day and time start fresh.
-    init(editing: Game? = nil, template: Game? = nil) {
+    init(editing: Game? = nil, template: Game? = nil, now: Date = .now) {
         self.editing = editing
         let source = editing ?? template
-        let defaultStart = Calendar.current.date(bySettingHour: 17, minute: 30, second: 0, of: .now) ?? .now
+        let defaultStart = Calendar.current.date(bySettingHour: 17, minute: 30, second: 0, of: now) ?? now
         sport = source?.activity ?? Activity.builtIn[0]
         name = source?.title ?? ""
-        day = Calendar.current.startOfDay(for: editing?.startsAt ?? .now)
-        time = source?.startsAt ?? defaultStart
+        let clock = source?.startsAt ?? defaultStart
+        time = clock
+        day = editing.map { Calendar.current.startOfDay(for: $0.startsAt) } ?? Self.firstDay(for: clock, now: now)
         // A round night's length isn't one of the durations; keep a real one for switching rounds off.
         duration = source.flatMap { $0.rotation == nil ? $0.durationMinutes : nil } ?? 60
         place = source?.place.isVirtual == true ? nil : source?.place
@@ -76,6 +77,16 @@ final class GameFormViewModel {
         campusOnly = source?.campusOnly ?? false
         rotates = source?.rotation != nil
         rotation = source?.rotation ?? .standard
+    }
+
+    /// Today, or tomorrow once that time of day has passed: a new plan shouldn't open on a start
+    /// that Create refuses.
+    private static func firstDay(for time: Date, now: Date) -> Date {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        let clock = calendar.dateComponents([.hour, .minute], from: time)
+        let start = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: 0, of: now) ?? now
+        return start > now ? today : calendar.date(byAdding: .day, value: 1, to: today) ?? today
     }
 
     // MARK: Presentation

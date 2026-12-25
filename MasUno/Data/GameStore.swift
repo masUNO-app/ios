@@ -408,6 +408,21 @@ final class GameStore {
 
     func succeeded(_ resource: String) { offlineResources.remove(resource) }
 
+    /// After a full reload got through: forgets failures no later load would clear, such as a join
+    /// that failed or a plan you've since left, which would keep "You're offline" up. A plan still on
+    /// screen is read again, so its screen recovers too.
+    private func settleOfflineResources() async {
+        guard offlineResources.isDisjoint(with: ["map", "mine", "saved", "profile", "held"]) else { return }
+        // Failures about one plan are named "kind:id".
+        let stale = offlineResources.filter { $0 == "general" || $0.contains(":") }
+        guard !stale.isEmpty else { return }
+        offlineResources.subtract(stale)
+        for id in retainedGameIDs {
+            if stale.contains("game:\(id)") { await loadGame(id) }
+            if stale.contains("attendees:\(id)") { await loadAttendees(id) }
+        }
+    }
+
     private func failedRead(_ error: any Error, resource: String) {
         guard !OperationCancellation.isCancellation(error) else { return }
         noteFailure(domainError(error), resource: resource)
@@ -517,7 +532,8 @@ final class GameStore {
         // still held in memory. Reauthorize every cached row, not just games still on the map.
         await refreshHeldGames(Set(cache.keys), reauthorizing: true)
         guard context == sessionID, revision == privacyRevision, !Task.isCancelled else { return }
-        if offlineResources.isDisjoint(with: ["map", "mine", "saved", "profile"]) { succeeded("general") }
+        await settleOfflineResources()
+        guard context == sessionID, !Task.isCancelled else { return }
         pruneUnusedGames()
     }
 
@@ -547,17 +563,27 @@ final class GameStore {
         guard changesTask == nil, let campus = profile?.university else { return }
         changesTask = Task { [weak self] in
             var failures = 0
+            // The channel dropped after it was open, so pings may have been missed.
+            var isBehind = false
             while !Task.isCancelled {
                 guard let stream = self?.games.changes(campus: campus) else { return }
                 let opened = ContinuousClock.now
-                for await changes in stream { self?.note(changes) }
+                var hasJoined = false
+                for await changes in stream {
+                    if changes == .connected {
+                        // Catch up once pings arrive again, so nothing falls in between.
+                        if isBehind { self?.note(.unlisted) }
+                        hasJoined = true
+                    } else {
+                        self?.note(changes)
+                    }
+                }
+                if hasJoined { isBehind = true }
 
                 let wasConnected = ContinuousClock.now - opened >= Self.connectedLongEnough
                 failures = wasConnected ? 0 : failures + 1
                 let delay = Self.reconnectDelays[min(failures, Self.reconnectDelays.count - 1)]
                 do { try await Task.sleep(for: delay) } catch { return }
-                // Catch up on whatever changed while the channel was down.
-                if wasConnected { self?.note(.unlisted) }
             }
         }
     }
@@ -619,11 +645,16 @@ final class GameStore {
     /// A game that doesn't come back was deleted or is now hidden by a block, so it goes.
     /// - Parameter ids: Games already in the cache.
     private func refreshHeldGames(_ ids: Set<UUID>, reauthorizing: Bool = false) async {
-        guard !ids.isEmpty, !isGuest else { return }
+        guard !ids.isEmpty, !isGuest else {
+            // Nothing held at all, so nothing that could be out of date.
+            if reauthorizing { succeeded("held") }
+            return
+        }
         let snapshot = stamp()
         do {
             let fetched = try await fetchGameBatch(ids)
             guard accepts(snapshot) else { return }
+            succeeded("held")
             let fetchedIDs = Set(fetched.map(\.id))
             let needsPeople = ids.filter { attendeesByGame[$0] != nil && fetchedIDs.contains($0) }
             var people: [UUID: [Attendee]] = [:]
@@ -1296,6 +1327,7 @@ final class GameStore {
             let info = try await games.joinInfo(gameID: id)
             guard context == sessionID, game(id)?.isGoing == true else { return }
             joinInfoByGame[id] = info
+            succeeded("join-info:\(id)")
         } catch {
             guard context == sessionID else { return }
             failedRead(error, resource: "join-info:\(id)")

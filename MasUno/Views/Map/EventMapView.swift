@@ -31,7 +31,8 @@ struct EventMapView: View {
     @State private var locationSession: CLServiceSession?
     /// "See plans near you", before the iOS prompt.
     @State private var asksForLocation = false
-    @State private var declinedLocationPrimer = UserDefaults.standard.bool(forKey: EventMapView.declinedPrimerKey)
+    /// Tapped Not now, which the primer had until 1.2.2. The banner asks them instead.
+    private let declinedLocationPrimer = UserDefaults.standard.bool(forKey: EventMapView.declinedPrimerKey)
     /// The avatar's frame in the bottom bar, so the location button sits right above it.
     @State private var avatarFrame: CGRect = .zero
     @State private var locationButtonWidth: CGFloat = 0
@@ -115,8 +116,8 @@ struct EventMapView: View {
                 systemImage: "mappin.and.ellipse", tone: .tinted(Color(.sportVolleyball)),
                 title: Text("See plans near you"),
                 message: Text("We use your location only while the app is open, to show plans within walking distance. It stays on your phone unless you post a plan at your current spot."),
-                confirm: .init("Allow location") { allowLocation() },
-                cancel: .init("Not now") { declineLocation() }
+                // One way on, to iOS's own prompt, which has the real choice (App Review 5.1.1(iv)).
+                confirm: .init("Continue") { askForLocation() }
             )
         }
         .onAppear {
@@ -713,14 +714,9 @@ struct EventMapView: View {
     }
 
     /// The iOS prompt follows; the map then centers on you if you're near campus.
-    private func allowLocation() {
+    private func askForLocation() {
         locationSession = CLServiceSession(authorization: .whenInUse)
         Task { await viewModel.locate() }
-    }
-
-    private func declineLocation() {
-        declinedLocationPrimer = true
-        UserDefaults.standard.set(true, forKey: Self.declinedPrimerKey)
     }
 
     /// Design review (`-screen …`) skips the primer, except `-screen location`.

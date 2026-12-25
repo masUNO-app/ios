@@ -39,7 +39,8 @@ struct GameFormSheet: View {
         #if DEBUG
         // `-screen form-error`: the Figma "Error" frame (no name, a start time that already passed).
         if UserDefaults.standard.string(forKey: "screen") == "form-error" {
-            viewModel.time = Calendar.current.date(bySettingHour: 0, minute: 0, second: 0, of: .now) ?? .now
+            viewModel.day = Calendar.current.startOfDay(for: .now)
+            viewModel.time = viewModel.day
             viewModel.place = MockFixtures.Places.basketballCourts
             viewModel.meetUpSpot = "By the north court bleachers"
             viewModel.notes = "Chill, all levels welcome. Coming alone is fine."
@@ -51,6 +52,7 @@ struct GameFormSheet: View {
             viewModel.name = shot ? MockFixtures.spanishShot("Pickup after class", "Retas después de clase") : "After-work hoops"
             viewModel.time = Calendar.current.date(bySettingHour: shot ? 17 : 19, minute: 30, second: 0, of: .now) ?? .now
             // Screenshots: today before 3 PM, tomorrow after, like the fixtures, so it's never in the past.
+            viewModel.day = viewModel.dayOptions[0]
             if shot, Calendar.current.component(.hour, from: .now) >= 15, viewModel.dayOptions.count > 1 {
                 viewModel.day = viewModel.dayOptions[1]
             }

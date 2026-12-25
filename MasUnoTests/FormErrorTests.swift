@@ -178,4 +178,20 @@ struct FormErrorTests {
         #expect(model.firstInvalidField(on: .guidelines) == nil)
         #expect(model.firstInvalidProfileField == nil)
     }
+
+    @Test func aNewPlanNeverOpensOnATimeThatPassed() throws {
+        let calendar = Calendar.current
+        let noon = try #require(calendar.date(bySettingHour: 12, minute: 0, second: 0, of: .now))
+        let evening = try #require(calendar.date(bySettingHour: 20, minute: 0, second: 0, of: .now))
+        #expect(calendar.isDate(GameFormViewModel(now: noon).start, inSameDayAs: noon))
+        let late = GameFormViewModel(now: evening)
+        #expect(late.start > evening)
+        #expect(late.start.timeIntervalSince(evening) < 86400)
+        // "Run it back" keeps the time of day, on the next day it's still ahead.
+        var played = try #require(MockFixtures.world(now: .now).games.first { $0.id == MockFixtures.GameID.going })
+        played.startsAt = noon.addingTimeInterval(-86400)
+        let again = GameFormViewModel(template: played, now: evening)
+        #expect(calendar.component(.hour, from: again.start) == 12)
+        #expect(again.start > evening)
+    }
 }
