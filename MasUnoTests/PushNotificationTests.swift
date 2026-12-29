@@ -15,12 +15,10 @@ private final class MemorySignOutMarker: SignOutMarker {
 private final class StickyAuth: AuthService {
     var state: AuthState
     private(set) var signedOut = false
-    var suggestedName: SuggestedName? { nil }
 
     init(_ state: AuthState) { self.state = state }
 
     func restoreSession() async {}
-    func signIn(at school: University) async throws {}
     func signUp(email: String, password: String) async throws {}
     func signIn(email: String, password: String) async throws {}
     func verifyEmail(_ email: String, code: String) async throws {}

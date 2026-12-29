@@ -21,11 +21,6 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
     var now: Date
     /// `university_lookup`. Change this to launch somewhere else, or set `signupEnabled` to close a campus.
     var universities = [MockFixtures.tec]
-    /// The account the next school sign-in comes back with, whichever school was picked.
-    /// By default it's a student at the school picked.
-    var schoolAccountEmail: String?
-    /// The next school sign-in closes the web sheet instead of signing in.
-    var cancelsNextSignIn = false
     /// `-raceJoin YES`: the next join waits a second, then loses the last spot to someone else.
     var losesNextJoinRace = false
     /// The join lockout (`JoinLockout`), as `private.join_strikes` keeps it.
@@ -310,30 +305,8 @@ final class MockBackend: AuthService, GameRepository, ProfileRepository, SafetyR
 
     // MARK: AuthService
 
-    var suggestedName: SuggestedName? {
-        state == .needsProfile ? SuggestedName(first: "Emilio", last: "Garza") : nil
-    }
-
     func restoreSession() async {
         if state == .loading { state = .signedOut(expired: false) }
-    }
-
-    /// Debug has no web sheet. Like the auth hook, this checks the account, not the school picked,
-    /// and only for a new account: the hook doesn't run for an existing one.
-    func signIn(at school: University) async throws {
-        try await begin()
-        if cancelsNextSignIn {
-            cancelsNextSignIn = false
-            return
-        }
-        if profile == nil {
-            let email = schoolAccountEmail ?? "a01234567@\(school.emailDomain)"
-            guard let campus = campus(for: email, in: universities), campus.signupEnabled else {
-                throw DomainError.emailNotAllowed
-            }
-            signInCampus = campus
-        }
-        state = profile == nil ? .needsProfile : .signedIn(userID: me.id)
     }
 
     /// Like the auth hook and Supabase: a school address at an open campus gets an account and a

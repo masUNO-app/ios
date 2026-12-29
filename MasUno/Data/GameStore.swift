@@ -268,13 +268,6 @@ final class GameStore {
         activities.filter { $0.postable && $0.active }.sorted { $0.sortOrder < $1.sortOrder }
     }
 
-    /// The kinds that can be posted, in catalog order: sports, then esports on builds the server
-    /// gives it to. Make a plan shows a tab for each once there's more than one.
-    var activityKinds: [ActivityKind] {
-        let posted = Set(postableActivities.map(\.kind))
-        return activityCatalog.kinds.filter { $0.active && posted.contains($0.slug) }.sorted { $0.sortOrder < $1.sortOrder }
-    }
-
     /// A kind's copy and switches. One this build has never seen still gets a name.
     func kind(_ slug: String) -> ActivityKind {
         activityCatalog.kind(slug)

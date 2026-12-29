@@ -4,7 +4,7 @@ import Foundation
 nonisolated enum AuthState: Hashable, Sendable {
     /// Before the saved session has been checked.
     case loading
-    /// `expired`: the saved session stopped working, so onboarding reopens at Find your school.
+    /// `expired`: the saved session stopped working, so onboarding reopens at Sign in.
     /// Signing out or deleting the account starts at Welcome (SPEC §7.5).
     case signedOut(expired: Bool)
     /// A saved session for an account that hasn't entered its sign-up code (N39): accounts that were
@@ -24,22 +24,14 @@ nonisolated enum AuthState: Hashable, Sendable {
 /// Sign-in and account lifecycle (SPEC §7.5, §8.4, B5). Students sign up with their school email
 /// and a password and prove the address with a 6-digit emailed code; then they wait on the waitlist
 /// until the team or an invite lets them in, or go straight in while sign-up is open (N36, N37, N39).
-/// A forgotten password is reset with the same kind of code. School SSO (`signIn(at:)`)
-/// is kept but nothing calls it: Tec IT hasn't approved the Entra app. Implementations are `@Observable`,
-/// so a view reading `state` updates when it changes. Failures are `DomainError`s.
+/// A forgotten password is reset with the same kind of code. Implementations are `@Observable`, so a
+/// view reading `state` updates when it changes. Failures are `DomainError`s.
 protocol AuthService: AnyObject {
     var state: AuthState { get }
-    /// The name the school's sign-in gave us, to fill in Set up profile.
-    var suggestedName: SuggestedName? { get }
 
     /// Checks the saved session at launch and leaves `.loading`.
     func restoreSession() async
 
-    /// Not used while sign-in is email and password (N36); kept for when a school approves SSO.
-    /// Opens the school's own sign-in page. Closing the page isn't a failure: it returns with
-    /// `state` unchanged. The school picks the provider and hint, but doesn't decide who gets in:
-    /// the auth hook checks the account on the server and can throw `.emailNotAllowed`.
-    func signIn(at school: University) async throws
     /// Creates an account for a school address and emails it a 6-digit code. There's no session
     /// until `verifyEmail` takes the code, so `state` doesn't change. The auth hook refuses any other
     /// address with `.emailNotAllowed`; an address with a verified account throws `.emailTaken`.

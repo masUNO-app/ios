@@ -66,7 +66,7 @@ struct RotationTests {
 
     @Test func noEsportsWithoutTheFlag() async throws {
         let backend = MockBackend(esports: false)
-        #expect(try await backend.fetchActivities().allSatisfy { !$0.isEsport })
+        #expect(try await backend.fetchCatalog().activities.allSatisfy { !$0.isEsport })
         #expect(try await backend.fetchMyGames().allSatisfy { $0.rotation == nil })
     }
 
@@ -149,7 +149,7 @@ struct RotationTests {
             defaults: UserDefaults(suiteName: "RotationTests.\(UUID().uuidString)")!
         )
         await store.load()
-        #expect(store.activityKinds.map(\.slug) == [Activity.sportKind, Activity.esportsKind])
+        #expect(Set(store.postableActivities.map(\.kind)) == [Activity.sportKind, Activity.esportsKind])
 
         let form = GameFormViewModel()
         form.setKind(Activity.esportsKind, from: store.postableActivities)

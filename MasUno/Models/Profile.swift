@@ -120,28 +120,3 @@ extension ProfileInput {
         return TextFilter.isFriendly(name) ? nil : .unfriendly
     }
 }
-
-/// The name the school's sign-in gave us, as a starting point: students can edit it.
-nonisolated struct SuggestedName: Hashable, Sendable {
-    var first: String
-    var last: String
-
-    init(first: String, last: String) {
-        self.first = first
-        self.last = last
-    }
-
-    /// `metadata` is the string values of the Supabase user's `user_metadata`. Prefers separate
-    /// first and last names, then splits a full name at the first space. B21 confirms the keys.
-    init?(metadata: [String: String]) {
-        let value = { (key: String) in metadata[key]?.trimmingCharacters(in: .whitespaces) ?? "" }
-        if !value("given_name").isEmpty, !value("family_name").isEmpty {
-            self.init(first: value("given_name"), last: value("family_name"))
-            return
-        }
-        let full = value("full_name").isEmpty ? value("name") : value("full_name")
-        let parts = full.split(separator: " ", maxSplits: 1).map(String.init)
-        guard let first = parts.first else { return nil }
-        self.init(first: first, last: parts.count > 1 ? parts[1] : "")
-    }
-}

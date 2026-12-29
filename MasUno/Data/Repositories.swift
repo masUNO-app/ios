@@ -200,8 +200,7 @@ protocol AppConfigRepository: AnyObject {
     func fetchAppConfig() async throws -> AppConfig
     /// Kinds of plans and their activities this build can show (`activity_catalog`).
     func fetchCatalog() async throws -> Catalog
-    /// Find your school (`university_lookup`): every campus, open or closed, so existing accounts
-    /// can sign back in at a closed one. Hidden demo campuses aren't listed.
+    /// Every campus (`university_lookup`), open or closed. Hidden demo campuses aren't listed.
     func fetchUniversities() async throws -> [University]
     /// What's known before any fetch: the cached catalog, or the built-in one.
     var startingCatalog: Catalog { get }
@@ -209,10 +208,6 @@ protocol AppConfigRepository: AnyObject {
 
 extension AppConfigRepository {
     var startingCatalog: Catalog { .builtIn }
-
-    func fetchActivities() async throws -> [Activity] {
-        try await fetchCatalog().activities
-    }
 }
 
 /// Strict history boundary. The original server timestamp preserves PostgreSQL microsecond precision.

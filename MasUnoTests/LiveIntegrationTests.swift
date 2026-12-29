@@ -36,7 +36,7 @@ struct LiveIntegrationTests {
     @Test func referenceDataAndProfile() async throws {
         let live = try await signedIn()
 
-        #expect(try await live.catalog.fetchActivities().map(\.slug).contains("basketball"))
+        #expect(try await live.catalog.fetchCatalog().activities.map(\.slug).contains("basketball"))
         #expect(try await live.catalog.fetchUniversities().contains { $0.shortName == "Tec" })
 
         let profile = try #require(try await live.profiles.fetchMyProfile())

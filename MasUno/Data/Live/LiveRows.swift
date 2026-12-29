@@ -9,7 +9,6 @@ nonisolated struct UniversityRow: Decodable, Sendable {
     let name: String
     let shortName: String
     let emailDomain: String
-    let ssoProvider: String?
     let signupEnabled: Bool
     let centerLat: Double
     let centerLng: Double
@@ -24,21 +23,16 @@ nonisolated struct UniversityRow: Decodable, Sendable {
         case id, name, region, country, city
         case shortName = "short_name"
         case emailDomain = "email_domain"
-        case ssoProvider = "sso_provider"
         case signupEnabled = "signup_enabled"
         case centerLat = "center_lat"
         case centerLng = "center_lng"
     }
 
-    /// `nil` for a provider this build doesn't know: nobody could sign in there with it. A school
-    /// with no provider signs in with email codes, like Illinois Tech.
-    var university: University? {
-        let provider = ssoProvider.flatMap(SSOProvider.init(rawValue:))
-        if ssoProvider != nil, provider == nil { return nil }
+    var university: University {
         var university = University(
             id: id, name: name, shortName: shortName, emailDomain: emailDomain,
             centerLatitude: centerLat, centerLongitude: centerLng,
-            ssoProvider: provider, signupEnabled: signupEnabled, regionName: region
+            signupEnabled: signupEnabled, regionName: region
         )
         university.country = country
         university.city = city
@@ -265,18 +259,14 @@ nonisolated struct CompleteProfileParams: Encodable, Sendable {
     }
 }
 
-/// What a failed school sign-in sends back in the callback URL (`docs/API.md`, Auth errors).
+/// A sign-in or sign-up error with no `DomainError` of its own (`docs/API.md`, Auth errors).
 nonisolated struct SignInFailure: Hashable, Sendable {
-    var error: String?
     var code: String?
     var message: String?
 
     var domainError: DomainError {
-        let parts = [error, code, message].compactMap { $0?.lowercased() }
+        let parts = [code, message].compactMap { $0?.lowercased() }
         if parts.contains(where: { $0.contains("email_not_allowed") }) { return .emailNotAllowed }
-        // Entra's "needs admin approval" errors, and the way back out of its approval page.
-        let consent = ["access_denied", "consent_required", "aadsts65001", "aadsts90094"]
-        if parts.contains(where: { part in consent.contains { part.contains($0) } }) { return .schoolApprovalNeeded }
         return .signInFailed
     }
 }

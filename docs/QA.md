@@ -15,7 +15,7 @@ Before you start: delete the app from both phones, turn location on, and note th
 - [ ] While waiting, **Check again** says "Not yet." Quit and reopen: still on We're checking your account. **Sign out** returns to Welcome, and signing back in returns to the waiting step.
 - [ ] Run the approve line in the SQL editor, then **Check again** (or leave the app and come back): You're in → Set up profile.
 - [ ] Run the reject line for a second waiting account: signing in with it then fails, and the same address can sign up again.
-- [ ] There's no Google, Microsoft or Apple button, and no way into Find your school (school SSO is kept in the code but unused, N36).
+- [ ] There's no Google, Microsoft or Apple button, and no way into Find your school.
 - [ ] Name, class year and at least one sport are required. A rude name shows "Please keep it friendly."
 - [ ] Agreeing to the guidelines lands on the map.
 - [ ] Quit the app after approval but before agreeing to the guidelines, then reopen: it continues at the same step.

@@ -454,7 +454,7 @@ Both promise only what the inner map does today.
 - ✅ In-app deletion really deletes (Edge Function + `delete_my_account_data` + `deleteUser`); ⚠️ the waitlist email lingers (S1)
 - ✅ Privacy & Terms link on Welcome and in Settings; ⚠️ page content (B5)
 - ❓ Review accounts work on prod and land on the demo campus (B7); ⚠️ re-creation after deletion (S2)
-- ✅ No third-party or social login reachable (the Azure SSO code exists but nothing navigates to it), so Sign in with Apple isn't required (4.8)
+- ✅ No third-party or social login, so Sign in with Apple isn't required (4.8)
 - ⚠️ Content-rights line missing from the Terms (B5)
 
 **Stability**
