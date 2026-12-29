@@ -329,28 +329,15 @@ struct MockAuthTests {
 
     @Test func newStudentWalksThroughOnboarding() async throws {
         let auth = MockBackend(state: .signedOut(expired: false))
-        try await auth.signIn(at: MockFixtures.tec)
+        auth.autoApprovesSignUps = true
+        try await auth.signUp(email: "a0123@tec.mx", password: "long-enough")
+        try await auth.verifyEmail("a0123@tec.mx", code: MockFixtures.emailCode)
         #expect(auth.state == .needsProfile)
         try await auth.completeProfile(input)
         #expect(auth.state == .needsGuidelines)
         try await auth.acceptGuidelines()
         #expect(auth.state == .signedIn(userID: auth.me.id))
         #expect(try await auth.fetchMyProfile()?.summary.displayName == "Emilio G.")
-    }
-
-    @Test func closingTheWebSheetIsNotAFailure() async throws {
-        let auth = MockBackend(state: .signedOut(expired: false))
-        auth.cancelsNextSignIn = true
-        try await auth.signIn(at: MockFixtures.tec)
-        #expect(auth.state == .signedOut(expired: false))
-    }
-
-    /// The hook checks the account that signed in, not the school picked in the app.
-    @Test func otherDomainsAreRefused() async throws {
-        let auth = MockBackend(state: .signedOut(expired: false))
-        auth.schoolAccountEmail = "someone@gmail.com"
-        await #expect(throws: DomainError.emailNotAllowed) { try await auth.signIn(at: MockFixtures.tec) }
-        #expect(auth.state == .signedOut(expired: false))
     }
 
     /// N36, N39: a school address signs up with a password, enters the emailed code, and waits for the team.
@@ -444,18 +431,17 @@ struct CampusTests {
 
     @Test func launchCampusIsData() async throws {
         let auth = MockBackend(state: .signedOut(expired: false))
-        auth.schoolAccountEmail = "a@uanl.edu.mx"
-        await #expect(throws: DomainError.emailNotAllowed) { try await auth.signIn(at: MockFixtures.otherCampus) }
+        auth.autoApprovesSignUps = true
+        await #expect(throws: DomainError.emailNotAllowed) { try await auth.signUp(email: "a@uanl.edu.mx", password: "long-enough") }
 
         // Tec doesn't work out: the campus changes on the server, with no app change.
         var closedTec = MockFixtures.tec
         closedTec.signupEnabled = false
         auth.universities = [MockFixtures.otherCampus, closedTec]
-        auth.schoolAccountEmail = "a0123@tec.mx"
-        await #expect(throws: DomainError.emailNotAllowed) { try await auth.signIn(at: closedTec) }
+        await #expect(throws: DomainError.emailNotAllowed) { try await auth.signUp(email: "a0123@tec.mx", password: "long-enough") }
 
-        auth.schoolAccountEmail = "a@uanl.edu.mx"
-        try await auth.signIn(at: MockFixtures.otherCampus)
+        try await auth.signUp(email: "a@uanl.edu.mx", password: "long-enough")
+        try await auth.verifyEmail("a@uanl.edu.mx", code: MockFixtures.emailCode)
         try await auth.completeProfile(ProfileInput(
             firstName: "Ana", lastName: "Solis", gradYear: 2028, interests: [MockFixtures.activity("soccer")]
         ))
@@ -464,13 +450,19 @@ struct CampusTests {
 
     /// Closing a campus stops new sign-ups, not the people already there: the hook only runs for new users.
     @Test func existingAccountsSurviveTheirCampusClosing() async throws {
-        let auth = MockBackend()
+        let auth = MockBackend(state: .signedOut(expired: false))
+        auth.autoApprovesSignUps = true
+        try await auth.signUp(email: "a0123@tec.mx", password: "long-enough")
+        try await auth.verifyEmail("a0123@tec.mx", code: MockFixtures.emailCode)
+        try await auth.completeProfile(ProfileInput(
+            firstName: "Ana", lastName: "Solis", gradYear: 2028, interests: [MockFixtures.activity("soccer")]
+        ))
         var closedTec = MockFixtures.tec
         closedTec.signupEnabled = false
         auth.universities = [MockFixtures.otherCampus, closedTec]
         auth.endSession(expired: true)
 
-        try await auth.signIn(at: closedTec)
+        try await auth.signIn(email: "a0123@tec.mx", password: "long-enough")
         #expect(auth.state == .signedIn(userID: auth.me.id))
         #expect(try await auth.fetchMyProfile()?.university == MockFixtures.tec)
     }
@@ -478,8 +470,7 @@ struct CampusTests {
     @Test func domainMatchIsExact() async {
         let auth = MockBackend(state: .signedOut(expired: false))
         for email in ["a@mail.tec.mx", "tec.mx"] {
-            auth.schoolAccountEmail = email
-            await #expect(throws: DomainError.emailNotAllowed) { try await auth.signIn(at: MockFixtures.tec) }
+            await #expect(throws: DomainError.emailNotAllowed) { try await auth.signUp(email: email, password: "long-enough") }
         }
     }
 
@@ -492,16 +483,17 @@ struct CampusTests {
 
     @Test func onboardingCopyFollowsTheCampus() async {
         let auth = MockBackend(state: .signedOut(expired: false))
-        auth.schoolAccountEmail = "someone@gmail.com"
         let other = OnboardingViewModel(auth: auth, catalog: auth, campus: MockFixtures.otherCampus)
-        other.selectedSchool = MockFixtures.otherCampus
-        await other.continueWithSchool()
-        #expect(other.signInError == "masUNO is just for UANL students right now. Use your UANL school account.")
+        other.email = "someone@gmail.com"
+        other.password = "long-enough"
+        await other.submitSignUp()
+        #expect(other.signUpError == "masUNO is just for UANL students right now. Use your UANL school account.")
 
         let generic = OnboardingViewModel(auth: auth, catalog: auth)
-        generic.selectedSchool = MockFixtures.tec
-        await generic.continueWithSchool()
-        #expect(generic.signInError == "masUNO isn't open at your school yet.")
+        generic.email = "someone@gmail.com"
+        generic.password = "long-enough"
+        await generic.submitSignUp()
+        #expect(generic.signUpError == "masUNO isn't open at your school yet.")
     }
 
     @Test func storeRemembersTheCampusForOfflineLaunches() async {
@@ -747,30 +739,6 @@ struct OnboardingFlowTests {
         return (OnboardingViewModel(auth: auth, catalog: auth, campus: MockFixtures.tec), auth)
     }
 
-    @Test func newStudentGoesThroughFindYourSchoolToTheProfile() async {
-        let (model, auth) = model()
-        #expect(model.path.isEmpty)
-        model.findMySchool()
-        #expect(model.path == [.findSchool])
-
-        await model.loadSchools()
-        #expect(model.selectedSchool == MockFixtures.tec)
-        await model.continueWithSchool()
-        #expect(auth.state == .needsProfile)
-        #expect(model.path == [.findSchool, .about])
-        #expect(model.firstName == "Emilio")
-        #expect(model.lastName == "Garza")
-    }
-
-    @Test func oneSchoolIsPickedForYouButSeveralAreNot() async {
-        let (model, auth) = model()
-        auth.universities = [MockFixtures.tec, MockFixtures.otherCampus]
-        await model.loadSchools()
-        #expect(model.selectedSchool == nil)
-        await model.continueWithSchool()
-        #expect(auth.state == .signedOut(expired: false))
-    }
-
     @Test func searchMatchesNameShortNameAndDomainIgnoringAccents() async {
         let (model, auth) = model()
         auth.universities = [MockFixtures.tec, MockFixtures.otherCampus]
@@ -783,16 +751,6 @@ struct OnboardingFlowTests {
         #expect(model.filteredSchools == [MockFixtures.tec])
         model.schoolSearch = "  "
         #expect(model.filteredSchools.count == 2)
-    }
-
-    @Test func closingTheWebSheetStaysOnFindYourSchool() async {
-        let (model, auth) = model()
-        model.path = [.findSchool]
-        model.selectedSchool = MockFixtures.tec
-        auth.cancelsNextSignIn = true
-        await model.continueWithSchool()
-        #expect(model.path == [.findSchool])
-        #expect(model.signInError == nil)
     }
 
     @Test func schoolListFailureOffersARetry() async {
@@ -812,7 +770,6 @@ struct OnboardingFlowTests {
         #expect(model(.needsEmailVerification(email: "a0123@tec.mx")).0.codeEmail == "a0123@tec.mx")
         #expect(model(.pendingApproval).0.path == [.pending])
         #expect(model(.needsProfile).0.path == [.about])
-        #expect(model(.needsProfile).0.firstName == "Emilio")
         #expect(model(.needsGuidelines).0.path == [.guidelines])
     }
 
@@ -1007,15 +964,6 @@ struct OnboardingFlowTests {
         await model.submitSignIn()
         #expect(model.path == [.pending])
     }
-
-    @Test func nameFromSignInNeverReplacesWhatYouTyped() async {
-        let (model, _) = model()
-        model.firstName = "Mili"
-        model.selectedSchool = MockFixtures.tec
-        await model.continueWithSchool()
-        #expect(model.firstName == "Mili")
-        #expect(model.lastName == "")
-    }
 }
 
 /// The wire formats in `docs/API.md`, with no server involved.
@@ -1092,7 +1040,6 @@ struct EmailCodeTests {
         await model.signUpWithCode()
         #expect(auth.state == .needsProfile)
         #expect(model.path == [.about])
-        #expect(model.firstName == "Emilio")
     }
 
     @Test func aNewCodeWaitsAMinute() async {
@@ -1248,40 +1195,26 @@ struct LiveContractTests {
 
     @Test func universityLookupRowBecomesACampus() throws {
         let row: UniversityRow = try decode(lookup)
-        let school = try #require(row.university)
+        let school = row.university
         #expect(school.id == MockFixtures.tec.id)
         #expect(school.shortName == "Tec")
         #expect(school.emailDomain == "tec.mx")
-        #expect(school.ssoProvider == .azure)
         #expect(school.signupEnabled)
         #expect(school.centerLongitude == -100.2895)
     }
 
-    /// Illinois Tech: no SSO, students sign in with email codes, and its region says who shares its map.
-    @Test func anEmailCodeCampusIsListedWithItsRegion() throws {
-        let json = lookup.replacingOccurrences(of: "\"azure\"", with: "null")
-            .replacingOccurrences(of: "\"center_lng\":-100.2895", with: "\"center_lng\":-100.2895,\"region\":\"chicagoland\"")
-        let school = try #require((try decode(json) as UniversityRow).university)
-        #expect(school.ssoProvider == nil)
+    /// Its region says who shares its map.
+    @Test func aCampusIsListedWithItsRegion() throws {
+        let json = lookup.replacingOccurrences(of: "\"center_lng\":-100.2895", with: "\"center_lng\":-100.2895,\"region\":\"chicagoland\"")
+        let school = (try decode(json) as UniversityRow).university
         #expect(school.regionName == "chicagoland")
         // A server from before regions: no region, so the app listens on the campus channel.
-        #expect(try #require((try decode(lookup) as UniversityRow).university).regionName == nil)
+        #expect((try decode(lookup) as UniversityRow).university.regionName == nil)
     }
 
     @Test func gamesChannelsMatchTheServer() {
         #expect(gamesChannelName(region: "chicagoland") == "region:chicagoland:games")
         #expect(gamesChannelName(campus: MockFixtures.tec.id) == "campus:00000000-0000-0000-0000-00000000b001:games")
-    }
-
-    /// A provider added after this build shipped: nobody could sign in there, so it isn't listed.
-    @Test func unknownProviderIsLeftOut() throws {
-        let row: UniversityRow = try decode(lookup.replacingOccurrences(of: "\"azure\"", with: "\"okta\""))
-        #expect(row.university == nil)
-    }
-
-    @Test func eachProviderHasItsOwnHint() {
-        #expect(SSOProvider.azure.hintParameter == "domain_hint")
-        #expect(SSOProvider.google.hintParameter == "hd")
     }
 
     @Test func appConfigRowsOverTheFallback() throws {
@@ -1327,19 +1260,9 @@ struct LiveContractTests {
     }
 
     @Test func signInFailuresMapToTheContractsErrors() {
-        #expect(SignInFailure(error: "server_error", code: "unexpected_failure", message: "email_not_allowed").domainError == .emailNotAllowed)
-        #expect(SignInFailure(error: "access_denied", message: "the user canceled").domainError == .schoolApprovalNeeded)
-        #expect(SignInFailure(error: "server_error", message: "AADSTS90094: Admin consent is required").domainError == .schoolApprovalNeeded)
-        #expect(SignInFailure(error: "consent_required").domainError == .schoolApprovalNeeded)
-        #expect(SignInFailure(error: "server_error", message: "Something else").domainError == .signInFailed)
+        #expect(SignInFailure(code: "unexpected_failure", message: "email_not_allowed").domainError == .emailNotAllowed)
+        #expect(SignInFailure(message: "Something else").domainError == .signInFailed)
         #expect(SignInFailure().domainError == .signInFailed)
-    }
-
-    @Test func suggestedNamePrefersSeparateNames() {
-        #expect(SuggestedName(metadata: ["given_name": "Ana", "family_name": "Solis", "name": "X Y"]) == SuggestedName(first: "Ana", last: "Solis"))
-        #expect(SuggestedName(metadata: ["full_name": "Ana María Solis"]) == SuggestedName(first: "Ana", last: "María Solis"))
-        #expect(SuggestedName(metadata: ["name": "Ana"]) == SuggestedName(first: "Ana", last: ""))
-        #expect(SuggestedName(metadata: [:]) == nil)
     }
 
     @Test func placeholderKeysNeverReachTheNetwork() {
@@ -1560,8 +1483,8 @@ struct LiveGameContractTests {
          "email_domain":"hawk.illinoistech.edu","sso_provider":null,"signup_enabled":true,
          "center_lat":41.83,"center_lng":-87.62,"region":"chicagoland","country":"us","city":"chicagoland"}
         """)
-        #expect(row.university?.country == "us")
-        #expect(row.university?.city == "chicagoland")
+        #expect(row.university.country == "us")
+        #expect(row.university.city == "chicagoland")
     }
 
     @Test func guestGamesParamsNameTheCampus() throws {
@@ -1803,7 +1726,6 @@ struct InviteTests {
         #expect(model.inviteError == nil)
         #expect(model.path == [.about])
         #expect(model.waitlistPosition == nil)
-        #expect(model.firstName == "Emilio")
     }
 
     @Test func tooManyWrongCodesSaySo() async {

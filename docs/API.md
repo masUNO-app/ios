@@ -5,7 +5,7 @@ The boundary between the app and Supabase (SPEC §8.5), matched by the Swift pro
 by both coders. If this file and the spec disagree, this file wins.
 
 **Status: frozen Fri Nov 6; sign-in amended the same day (SPEC N33), again Nov 11 (SPEC N36: email and
-password with manual approval; school SSO kept but unused), and Nov 25 (SPEC N39: an emailed code proves the
+password with manual approval), and Nov 25 (SPEC N39: an emailed code proves the
 address, and resets a password).** The backend (PR #12) and the live
 repositories (B7) are built to this file and checked against `masuno-dev` by `LiveIntegrationTests`. From here
 on, a change is a new migration plus the matching Swift change.
@@ -61,9 +61,7 @@ These come from Supabase Auth and the auth hook, not from RPCs. `AuthService` (B
 | Source | `DomainError` |
 | --- | --- |
 | Auth hook rejects the account, with message `email_not_allowed` | `.emailNotAllowed` |
-| `ASWebAuthenticationSessionError.canceledLogin` (the person closes the web sheet) | None: back to Find your school, with no message |
-| Callback says consent was denied or is required | `.schoolApprovalNeeded` (new) |
-| Any other error from the web sheet or callback | `.signInFailed` (new) |
+| Any other auth error | `.signInFailed` (new) |
 | `over_request_rate_limit`, or `over_email_send_rate_limit` (a second code within a minute) | `.tooManyAttempts` |
 | `invalid_credentials` | `.invalidCredentials` |
 | `user_already_exists` or `email_exists` on sign-up | `.emailTaken` (new, N36) |
@@ -71,12 +69,6 @@ These come from Supabase Auth and the auth hook, not from RPCs. `AuthService` (B
 | `otp_expired` on a sign-up or reset code (wrong and expired codes both say this) | `.invalidCode` (new, N39) |
 | `email_not_confirmed` on sign-in | `.emailNotVerified` (new, N39): the app sends a new code and opens Check your email instead of showing it |
 | `same_password` when a reset sets the password it already had | None: treated as done |
-
-OAuth failures come back in the callback URL's `error`, `error_code` and `error_description`, and
-`auth.signInWithOAuth` throws them as `AuthError.pkceGrantCodeExchange`. B5 checks the exact text for a
-hook rejection on `masuno-dev`. If admin consent is needed, Microsoft usually shows its own page in the
-sheet, and closing it counts as a cancel, so `.schoolApprovalNeeded` only appears if Microsoft sends an
-error back (B21 checks this).
 
 ## Reference data (readable by `anon`)
 
@@ -88,16 +80,15 @@ The version gate runs before sign-in, so these need a read policy for `anon`, no
 | `university_lookup` | see below | `University` |
 | `activities` | `slug`, `kind`, `label_en`, `label_es`, `emoji`, `sort_order`, `postable`, `interest_selectable`, `active` | `Activity` |
 
-`university_lookup` is a view used by Find your school: every campus that isn't `is_demo`, open or closed.
+`university_lookup` is a view for the guest campus list and campus names: every campus that isn't `is_demo`, open or closed.
 Columns: `id`, `name`, `short_name`, `email_domain`, `sso_provider`, `tenant_id`, `signup_enabled`,
 `center_lat`, `center_lng`, `region` (1.0, `20261204000000_regions`; missing on an older server), `country`, `city`
 (1.0, `20261206000200_guest_online`, so a guest's Online view opens on their campus's country; missing on an older
 server) → `University`.
-A null `sso_provider` is a campus that signs in with email codes only, like Illinois Tech; 1.0 lists it (0.9 and
-earlier builds leave it out). A provider the build doesn't know is left out. This is how the launch campus stays data (SPEC §8.10). Closed
+`sso_provider` and `tenant_id` are left from school SSO, which the app no longer has. Older builds still read
+`sso_provider` and hide a campus whose value they don't know, so don't add new values. This is how the launch campus stays data (SPEC §8.10). Closed
 campuses stay listed so their existing accounts can sign back in; the auth hook stops new accounts there.
 With exactly one row where `signup_enabled` is true, onboarding names that campus; otherwise the copy stays generic.
-`tenant_id` is a record: Supabase sets the Azure tenant once per project, so the app doesn't send it.
 Because views use `security_invoker`, `anon` needs a policy that hides `is_demo` rows and a column-level
 grant limited to these columns, so `student_email_pattern` stays private.
 
@@ -448,7 +439,7 @@ re-reads don't arrive together, and the app also re-reads when it comes back to 
 ## Sign-in
 
 Email and password, with the address proven by an emailed 6-digit code (SPEC N39), then the waitlist unless an
-invite code or open sign-up lets the account in (N36, N37). School SSO is below as "kept, unused".
+invite code or open sign-up lets the account in (N36, N37).
 
 1. **Create account:** `auth.signUp(email, password, data: {"locale": "en" | "es"})`. The Before User Created hook
    lets through a school address at an open campus (`universities.email_domain`, `signup_enabled`, not `is_demo`,
@@ -494,28 +485,13 @@ Allowlisted accounts (`auth_allowlist`: `email`, `note`, `university_id`, usuall
 for approval, and `complete_profile` places them on their campus. They're password accounts Emilio created
 with the email already confirmed, so no code is sent and no request is made.
 
-### School SSO (kept, unused)
-
-Tec IT hasn't approved the Entra app, so nothing in the app opens this path. The code stays for the day a
-school does: `AuthService.signIn(at:)`, `OnboardingViewModel.continueWithSchool()` and `FindSchoolStep`, plus
-the SSO branch of the hook.
-
-1. Find your school reads `university_lookup`. `sso_provider` picks the provider and hint: `azure` →
-   `.azure` with `domain_hint=<email_domain>`; `google` → `.google` with `hd=<email_domain>`.
-2. School account, on supabase-swift v2 with its default PKCE flow:
-   `auth.signInWithOAuth(provider: .azure, redirectTo: masuno://auth-callback, scopes: "openid email profile", queryParams: [(name: "domain_hint", value: <email_domain>)], configure: { $0.prefersEphemeralWebBrowserSession = true })`.
-   The SDK opens `ASWebAuthenticationSession`, takes the callback scheme from `redirectTo`, finishes the exchange and
-   returns the session. Don't call `start()` in `configure`; the SDK does. The school picked in the app
-   isn't trusted: the auth hook checks the provider and the email on the server (SPEC §8.4). An SSO account
-   needs no approval.
-
 ## Invites and the waitlist (1.0)
 
 Added by `20261114000000_invites_and_beta` (SPEC N37). masUNO is invite-only, like early Gmail. A sign-up
 without a code waits for the team exactly as in Sign-in above; the app calls that wait the waitlist. A
 member's invite code lets a waiting account in at once, with no approval: typed on Create account (the app
 calls `redeem_invite` straight after `signUp`) or later on the waitlist. Each code works once. Every member
-has 3; the team gives more with `private.grant_invites` (`supabase/README.md`). Allowlisted accounts and SSO
+has 3; the team gives more with `private.grant_invites` (`supabase/README.md`). Allowlisted accounts
 never wait, so codes don't matter to them.
 
 | RPC | Returns | Errors |
@@ -622,7 +598,7 @@ checklist).
   earlier. A missing join time, one in the future, or one before 2026 counts as now. No Discord alert: the
   "New sign-up waiting for approval" alert comes when the person creates their account in the app, which
   keeps the website's `requested_at` and `source`. An allowlisted address, or one that already has an account
-  without a request (SSO, or from before N36), gets no request, since one would make it wait; it answers
+  without a request (from before N36), gets no request, since one would make it wait; it answers
   `approved` or `member`. Refusals are returned, never raised.
 - **Status:** `member` when the address has an account with a profile ("In the app"), `approved` when approved
   without a profile yet, `waiting` otherwise. **Position:** the place among unapproved requests by

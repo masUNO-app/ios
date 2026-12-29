@@ -143,7 +143,7 @@ Migrations don't carry dashboard settings, so do these on each project (B2, B12)
    Account alerts (sign-ups waiting, invite and team-code joins) go to their own Discord channel:
    `select vault.create_secret('<account-channel-webhook-url>', 'signup_alert_webhook_url');`.
    Without it they fall back to the reports channel (step 6).
-   *School SSO, unused until a school approves it:* **Auth → Providers → Azure:** client ID and secret from the Entra app; Azure Tenant URL `https://login.microsoftonline.com/organizations` until Tec's tenant is confirmed (O4), then lock it to Tec before real students sign in on prod. Never `common`.
+   Leave **Providers → Azure** off: the app has no school SSO (SPEC N40).
 4. **Auth → URL Configuration:** add `masuno://auth-callback` to Redirect URLs.
 5. **Auth → Users:** create the three allowlisted password accounts with "Auto confirm" on: `official.masuno.app+review1@gmail.com`, `+review2`, `+qa1`. Passwords go in the shared password manager.
    Accounts made here skip the sign-up hook and are sent no code, so they're in straight away. The addresses
@@ -381,7 +381,7 @@ select private.post_recurring_plans();  -- post now instead of waiting for the n
 
 ## Production secrets
 
-The Edge Function needs Supabase-managed `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`. Never put the service-role key, the Entra client secret, the webhook URL or the waitlist sync secret in the iOS app or in source control.
+The Edge Function needs Supabase-managed `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`. Never put the service-role key, the webhook URL or the waitlist sync secret in the iOS app or in source control.
 
 Run the two-session last-spot, RLS/block, suspension and account-deletion checks in `docs/QA.md` before release.
 

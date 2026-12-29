@@ -93,11 +93,6 @@ extension Place {
     var locality: String {
         address.split(separator: ",").dropFirst().map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
     }
-
-    /// "Estadio Borregos · Av. Luis Elizondo", or just the street when the place is an address.
-    var titleLine: String {
-        name == street ? street : "\(name) · \(street)"
-    }
 }
 
 extension ProfileInput {

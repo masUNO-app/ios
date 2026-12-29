@@ -1,4 +1,3 @@
-import AuthenticationServices
 import Foundation
 import Observation
 import Supabase
@@ -6,8 +5,7 @@ import Supabase
 /// The live `AuthService` (B5, SPEC §8.4). Students sign up with their school email and a
 /// password, prove the address with the 6-digit code Supabase emails ("Confirm email" is on), and
 /// then wait on the waitlist (N36, N37, N39). The auth hook on the server decides which addresses
-/// may sign up, and entering the code is what puts them in line. School SSO (`signIn(at:)`) is kept
-/// but unused.
+/// may sign up, and entering the code is what puts them in line.
 @Observable
 final class LiveAuthService: AuthService {
     private(set) var state = AuthState.loading
@@ -16,11 +14,6 @@ final class LiveAuthService: AuthService {
     /// Sign out and delete account end the session on purpose, so it isn't "expired".
     @ObservationIgnored private var isLeaving = false
     @ObservationIgnored private var listener: Task<Void, Never>?
-
-    /// Matches Supabase Auth → URL Configuration → Redirect URLs (B2).
-    private static let callbackURL = URL(string: "masuno://auth-callback")!
-    /// The minimum, so masUNO gets a name and an email and nothing else (SPEC §10.2).
-    private static let scopes = "openid email profile"
 
     init(client: SupabaseClient) {
         self.client = client
@@ -32,11 +25,6 @@ final class LiveAuthService: AuthService {
     }
 
     deinit { listener?.cancel() }
-
-    var suggestedName: SuggestedName? {
-        guard let metadata = client.auth.currentSession?.user.userMetadata else { return nil }
-        return SuggestedName(metadata: metadata.compactMapValues(\.stringValue))
-    }
 
     func restoreSession() async {
         guard let saved = client.auth.currentSession else {
@@ -52,28 +40,6 @@ final class LiveAuthService: AuthService {
             // No connection, or a server that's down or busy, isn't a lost session: keep it, and
             // the map shows the last games.
             if state == .loading { state = .signedIn(userID: saved.user.id) }
-        }
-    }
-
-    func signIn(at school: University) async throws {
-        guard let sso = school.ssoProvider, let provider = Provider(rawValue: sso.rawValue) else {
-            throw DomainError.signInFailed
-        }
-        do {
-            let session = try await client.auth.signInWithOAuth(
-                provider: provider,
-                redirectTo: Self.callbackURL,
-                scopes: Self.scopes,
-                queryParams: [(name: sso.hintParameter, value: school.emailDomain)],
-                // Skips the "masUNO wants to use … to sign in" alert; students re-enter their
-                // school password if they ever sign in again (SPEC §8.4).
-                configure: { $0.prefersEphemeralWebBrowserSession = true }
-            )
-            try await refreshState(userID: session.user.id)
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            return
-        } catch {
-            throw translate(error)
         }
     }
 
@@ -287,8 +253,6 @@ final class LiveAuthService: AuthService {
 
     private func translate(authError error: AuthError) -> DomainError {
         switch error {
-        case .pkceGrantCodeExchange(let message, let failure, let code):
-            return SignInFailure(error: failure, code: code, message: message).domainError
         case .api(let message, let code, _, _):
             if code == .invalidCredentials { return .invalidCredentials }
             if code == .userAlreadyExists || code == .emailExists { return .emailTaken }

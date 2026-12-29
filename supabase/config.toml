@@ -42,15 +42,6 @@ content_path = "./supabase/templates/confirmation.html"
 subject = "Reset your masUNO password / Restablece tu contraseña de masUNO"
 content_path = "./supabase/templates/recovery.html"
 
-# School SSO, unused while sign-in is email and password (N36). Off locally by default: the Entra app only lists the hosted projects' callback URLs (B2).
-# `enabled` is left undeclared on purpose, so `supabase config push` doesn't switch off the
-# provider that's turned on in the hosted dashboards. Never use the "common" tenant, which
-# admits personal Microsoft accounts.
-[auth.external.azure]
-client_id = "env(SUPABASE_AUTH_EXTERNAL_AZURE_CLIENT_ID)"
-secret = "env(SUPABASE_AUTH_EXTERNAL_AZURE_SECRET)"
-url = "https://login.microsoftonline.com/organizations"
-
 [functions.delete-account]
 verify_jwt = true
 

@@ -7,10 +7,8 @@ import Observation
 @Observable
 final class UnavailableBackend: AuthService, GameRepository, ProfileRepository, SafetyRepository, ChatRepository, AppConfigRepository, NotificationRepository {
     private(set) var state = AuthState.signedOut(expired: false)
-    let suggestedName: SuggestedName? = nil
 
     func restoreSession() async {}
-    func signIn(at school: University) async throws { throw DomainError.offline }
     func signUp(email: String, password: String) async throws { throw DomainError.offline }
     func signIn(email: String, password: String) async throws { throw DomainError.offline }
     func verifyEmail(_ email: String, code: String) async throws { throw DomainError.offline }

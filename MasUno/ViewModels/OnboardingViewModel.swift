@@ -7,7 +7,6 @@ import SwiftUI
 /// password ("Make it official"), enter the code from the email (N39), wait in line until the team
 /// or an invite lets you in (N36, N37), then `complete_profile` and `accept_guidelines`, and You're
 /// all set before the map. A forgotten password is reset with an emailed code from Sign in.
-/// The school SSO step (`findSchool`, `continueWithSchool`) is kept but nothing opens it.
 @Observable
 final class OnboardingViewModel {
     enum Step: Hashable {
@@ -29,8 +28,6 @@ final class OnboardingViewModel {
         case resetPassword
         /// "Make it yours": name, class year and sports on one screen.
         case about
-        /// School SSO. Unreachable while sign-in is email and password (N36).
-        case findSchool
         /// "Which campus?" for Browse as a guest when several are open.
         case guestCampus
 
@@ -40,7 +37,7 @@ final class OnboardingViewModel {
             // The code step offers "Use a different email" instead, so a restored session can't land
             // on Welcome while still signed in.
             case .verifyEmail, .pending, .about, .guidelines, .allSet: true
-            case .sports, .start, .practice, .practiceJoined, .signUp, .signIn, .resetPassword, .findSchool, .guestCampus: false
+            case .sports, .start, .practice, .practiceJoined, .signUp, .signIn, .resetPassword, .guestCampus: false
             }
         }
     }
@@ -75,7 +72,6 @@ final class OnboardingViewModel {
     private(set) var isLoadingSchools = false
     private(set) var schoolsFailedToLoad = false
     var schoolSearch = ""
-    var selectedSchool: University?
     /// The campus picked on the guest step.
     var guestCampusChoice: University?
 
@@ -152,7 +148,7 @@ final class OnboardingViewModel {
     /// The only open campus, if there's just one: the copy then names it.
     let campus: University?
 
-    /// Picks up where the session is: an expired session goes back to Find your school, and
+    /// Picks up where the session is: an expired session goes back to Sign in, and
     /// someone who quit halfway through continues with the step they left.
     init(auth: any AuthService, catalog: any AppConfigRepository, campus: University? = nil) {
         self.auth = auth
@@ -169,7 +165,6 @@ final class OnboardingViewModel {
         case .pendingApproval:
             path = [.pending]
         case .needsProfile:
-            fillInName()
             path = [.about]
         case .needsGuidelines:
             path = [.guidelines]
@@ -569,7 +564,6 @@ final class OnboardingViewModel {
             try await auth.refreshStatus()
             isStillPending = auth.state == .pendingApproval && !quietly
             if auth.state == .needsProfile {
-                fillInName()
                 path = [.about]
             } else {
                 advance()
@@ -587,13 +581,9 @@ final class OnboardingViewModel {
         } onError: { pendingError = $0 }
     }
 
-    // MARK: School SSO (unused, N36)
+    // MARK: Campuses
 
-    func findMySchool() {
-        path.append(.findSchool)
-    }
-
-    /// With a single school there's nothing to choose, so it's already selected.
+    /// Every campus, for the guest step.
     func loadSchools() async {
         guard schools.isEmpty, !isLoadingSchools else { return }
         isLoadingSchools = true
@@ -601,30 +591,9 @@ final class OnboardingViewModel {
         defer { isLoadingSchools = false }
         do {
             schools = try await catalog.fetchUniversities()
-            if selectedSchool == nil, schools.count == 1 { selectedSchool = schools[0] }
         } catch {
             schoolsFailedToLoad = true
         }
-    }
-
-    /// Opens the school's own page. If the person closes it, `state` doesn't change, so they
-    /// simply stay here.
-    func continueWithSchool() async {
-        guard let selectedSchool, !isWorking else { return }
-        signInError = nil
-        await work {
-            try await auth.signIn(at: selectedSchool)
-            noteIfSignedIn()
-            switch auth.state {
-            case .needsProfile:
-                fillInName()
-                path.append(.about)
-            case .needsGuidelines:
-                path.append(.guidelines)
-            default:
-                break
-            }
-        } onError: { signInError = $0 }
     }
 
     // MARK: Sign in and profile
@@ -790,7 +759,6 @@ final class OnboardingViewModel {
         case .pendingApproval:
             path = [.pending]
         case .needsProfile:
-            fillInName()
             path.append(.about)
         case .needsGuidelines:
             path.append(.guidelines)
@@ -803,7 +771,6 @@ final class OnboardingViewModel {
     private func enterAfterApproval() {
         guard auth.state == .needsProfile else { return advance() }
         waitlistPosition = nil
-        fillInName()
         path = [.about]
     }
 
@@ -849,13 +816,6 @@ final class OnboardingViewModel {
         codeNotice = nil
         codeSentAt = nil
         needsFirstCode = false
-    }
-
-    /// A starting point from the school's sign-in, never over something already typed.
-    private func fillInName() {
-        guard firstName.isEmpty, lastName.isEmpty, let name = auth.suggestedName else { return }
-        firstName = name.first
-        lastName = name.last
     }
 
     private func work(_ body: () async throws -> Void, onError: (String) -> Void) async {

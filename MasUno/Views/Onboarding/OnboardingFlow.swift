@@ -7,7 +7,7 @@ import SwiftUI
 /// it (N36, N37) → Make it yours → Five house rules → You're all set → map. Coming back: Sign in.
 /// Guests who hit join/save/host return here via Create account or Sign in. `AuthService` moves the
 /// session along; once it's signed in, the root swaps to the map after You're all set. The location
-/// primer is on the map. `FindSchoolStep` (school SSO) is kept but nothing navigates to it.
+/// primer is on the map.
 struct OnboardingFlow: View {
     @Environment(AppViewModel.self) private var appViewModel
     @Environment(GameStore.self) private var store
@@ -43,7 +43,6 @@ struct OnboardingFlow: View {
                         case .verifyEmail: VerifyEmailStep(viewModel: viewModel)
                         case .resetPassword: ResetPasswordStep(viewModel: viewModel)
                         case .pending: PendingStep(viewModel: viewModel)
-                        case .findSchool: FindSchoolStep(viewModel: viewModel)
                         case .guestCampus: GuestCampusStep(viewModel: viewModel)
                         case .about: ProfileStep(viewModel: viewModel)
                         case .guidelines: GuidelinesStep(viewModel: viewModel)
@@ -142,9 +141,11 @@ struct OnboardingFlow: View {
                 viewModel.code = MockFixtures.emailCode
                 await viewModel.submitCode()
             }
-        case "school": viewModel.path = [.findSchool]
         case "campus": viewModel.path = [.guestCampus]
-        case "about", "interests": viewModel.path = [.about]
+        case "about", "interests":
+            viewModel.firstName = "Emilio"
+            viewModel.lastName = "Garza"
+            viewModel.path = [.about]
         case "guidelines": viewModel.path = [.guidelines]
         case "allset": viewModel.path = [.allSet]
         default: break
@@ -713,59 +714,7 @@ private struct LineCard: View {
     }
 }
 
-/// Figma "Find your school": school SSO. Not shown while sign-in is email and password (N36).
-private struct FindSchoolStep: View {
-    @Bindable var viewModel: OnboardingViewModel
-
-    var body: some View {
-        OnboardingPage(
-            title: "Find your school",
-            message: "You'll sign in with the account your school gave you. masUNO never sees your password."
-        ) {
-            if viewModel.schoolsFailedToLoad {
-                RetryCard(message: "Couldn't load schools.") { await viewModel.loadSchools() }
-            } else if viewModel.isLoadingSchools {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
-            } else {
-                FieldBox("Search schools", text: $viewModel.schoolSearch, prompt: Text("Search your school")) { field in
-                    field
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-                schoolList
-                Text("Don't see your school? masUNO is just for these campuses right now.")
-                    .font(.rounded(.footnote))
-                    .foregroundStyle(Theme.muted)
-            }
-            if let error = viewModel.signInError {
-                Text(verbatim: error).font(.rounded(.caption)).foregroundStyle(Theme.error)
-            }
-        } footer: {
-            VStack(spacing: 10) {
-                WorkingButton("Continue with school account", isWorking: viewModel.isWorking) {
-                    Task { await viewModel.continueWithSchool() }
-                }
-                .disabled(viewModel.selectedSchool == nil)
-                Button("Use email and password") { viewModel.path.append(.signIn) }
-                    .pill(.quiet)
-            }
-        }
-        .task { await viewModel.loadSchools() }
-    }
-
-    private var schoolList: some View {
-        VStack(spacing: 0) {
-            ForEach(viewModel.filteredSchools) { school in
-                SchoolRow(school: school, isSelected: school.id == viewModel.selectedSchool?.id) {
-                    viewModel.selectedSchool = school
-                }
-            }
-        }
-        .clipShape(.rect(cornerRadius: Theme.Radius.card))
-        .cardSurface()
-    }
-}
-
+/// A campus in the guest step's list.
 struct SchoolRow: View {
     var school: University
     var isSelected: Bool

@@ -20,7 +20,7 @@ nonisolated enum DomainError: Error, Hashable, Sendable {
     case propsClosed, propsDisabled
 
     // Raised by Supabase Auth or the auth hook; mapped in `AuthService` (B5).
-    case emailNotAllowed, schoolApprovalNeeded, signInFailed, tooManyAttempts, invalidCredentials
+    case emailNotAllowed, signInFailed, tooManyAttempts, invalidCredentials
     case emailTaken, weakPassword
     /// The 6-digit code from the sign-up or reset email is wrong or expired (N39). Supabase says
     /// `otp_expired` for both.
@@ -91,7 +91,6 @@ nonisolated enum DomainError: Error, Hashable, Sendable {
         case .propsClosed: String.app("Props for this plan are closed.")
         case .propsDisabled: String.app("Props are off right now. Try again later.")
         case .emailNotAllowed: String.app("masUNO isn't open at your school yet.")
-        case .schoolApprovalNeeded: String.app("Your school hasn't approved masUNO yet.")
         case .signInFailed: String.app("We couldn't sign you in. Try again.")
         case .tooManyAttempts: String.app("Too many tries. Wait a minute and try again.")
         case .invalidCredentials: String.app("That email and password don't match.")

@@ -35,7 +35,7 @@ final class LiveCatalog: AppConfigRepository {
     func fetchUniversities() async throws -> [University] {
         try await liveRequest {
             let rows: [UniversityRow] = try await client.from("university_lookup").select().order("name").execute().value
-            return rows.compactMap(\.university)
+            return rows.map(\.university)
         }
     }
 }
