@@ -46,7 +46,7 @@ select is((select count(*) from private.blocked_signups where domain = 'ucl.ac.u
 select is(pg_temp.alerts(), 1::bigint, 'and a known domain alerts no one');
 
 -- Allowed sign-ups record nothing.
-select is(pg_temp.hook('a0123@tec.mx', 'azure'), '{}'::jsonb, 'a Tec student still signs up');
+select is(pg_temp.hook('a0123@tec.mx'), '{}'::jsonb, 'a Tec student still signs up');
 select is(pg_temp.hook('ana@hawk.illinoistech.edu'), '{}'::jsonb, 'so does an Illinois Tech student');
 select is(pg_temp.hook('official.masuno.app+review1@gmail.com'), '{}'::jsonb, 'and an allowlisted account');
 select is((select count(*) from private.blocked_signups), 2::bigint, 'none of them is recorded');
@@ -57,7 +57,7 @@ select is((pg_temp.row_for('northwestern.edu')).reason, 'near_miss', 'the parent
 select ok(pg_temp.last_alert() like '%(close to an open campus''s domain)%', 'and the alert says so');
 select pg_temp.hook('a0123@mail.tec.mx', 'azure');
 select is((pg_temp.row_for('mail.tec.mx')).reason, 'near_miss', 'so is a subdomain of one');
-select is((pg_temp.row_for('mail.tec.mx')).provider, 'azure', 'through SSO too');
+select is((pg_temp.row_for('mail.tec.mx')).provider, 'azure', 'with the provider it came through');
 select pg_temp.hook('x@demo.masuno.invalid');
 select is((pg_temp.row_for('demo.masuno.invalid')).reason, 'closed_campus', 'the demo campus is closed');
 

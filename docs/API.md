@@ -86,7 +86,7 @@ Columns: `id`, `name`, `short_name`, `email_domain`, `sso_provider`, `tenant_id`
 (1.0, `20261206000200_guest_online`, so a guest's Online view opens on their campus's country; missing on an older
 server) → `University`.
 `sso_provider` and `tenant_id` are left from school SSO, which the app no longer has. Older builds still read
-`sso_provider` and hide a campus whose value they don't know, so don't add new values. This is how the launch campus stays data (SPEC §8.10). Closed
+`sso_provider` and hide a campus whose value they don't know, so leave it null. This is how the launch campus stays data (SPEC §8.10). Closed
 campuses stay listed so their existing accounts can sign back in; the auth hook stops new accounts there.
 With exactly one row where `signup_enabled` is true, onboarding names that campus; otherwise the copy stays generic.
 Because views use `security_invoker`, `anon` needs a policy that hides `is_demo` rows and a column-level
