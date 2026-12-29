@@ -96,8 +96,8 @@ select is(public.before_user_created('{"user":{"email":"official.masuno.app+revi
 select private.signup_verified('official.masuno.app+review2@gmail.com');
 select is((select count(*)::int from private.signup_requests where email = 'official.masuno.app+review2@gmail.com' and approved_at is not null), 1,
     'and is let in once its code is entered');
-select is(public.before_user_created('{"user":{"email":"official.masuno.app+qa1@gmail.com","app_metadata":{"provider":"azure"}}}'),
-    '{}'::jsonb, 'through an SSO provider it still goes straight in');
+select ok(public.before_user_created('{"user":{"email":"official.masuno.app+qa1@gmail.com","app_metadata":{"provider":"azure"}}}') ? 'error',
+    'through any other provider it is refused');
 select is((select count(*)::int from private.signup_requests where email = 'official.masuno.app+qa1@gmail.com'), 0,
     'with no request');
 

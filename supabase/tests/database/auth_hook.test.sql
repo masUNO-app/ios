@@ -10,12 +10,12 @@ create function pg_temp.act_as(p_user uuid) returns void language sql as $$
     select set_config('request.jwt.claim.sub', coalesce(p_user::text, ''), true)
 $$;
 
-select is(public.before_user_created('{"user":{"email":"a0123@tec.mx","app_metadata":{"provider":"azure"}}}'),
-    '{}'::jsonb, 'a Tec address through Tec''s SSO provider signs up');
-select is(public.before_user_created('{"user":{"email":"A0123@TEC.MX","app_metadata":{"provider":"azure"}}}'),
+select ok(public.before_user_created('{"user":{"email":"a0123@tec.mx","app_metadata":{"provider":"azure"}}}') ? 'error',
+    'a Tec address through Microsoft is refused: sign-up is by email only');
+select is(public.before_user_created('{"user":{"email":"A0123@TEC.MX","app_metadata":{"provider":"email"}}}'),
     '{}'::jsonb, 'the email is compared case-insensitively');
-select is((select count(*) from private.signup_requests), 0::bigint, 'an SSO sign-up needs no approval');
-select ok(public.before_user_created('{"user":{"email":"a0123@mail.tec.mx","app_metadata":{"provider":"azure"}}}') ? 'error',
+select is((select count(*) from private.signup_requests), 0::bigint, 'the hook itself records no request');
+select ok(public.before_user_created('{"user":{"email":"a0123@mail.tec.mx","app_metadata":{"provider":"email"}}}') ? 'error',
     'a subdomain is not the campus domain');
 select ok(public.before_user_created('{"user":{"email":"someone@gmail.com","app_metadata":{"provider":"azure"}}}') ? 'error',
     'another organization''s account is refused');

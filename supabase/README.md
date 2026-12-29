@@ -54,6 +54,7 @@ projects from same-repository PRs and from `main`, as requested for this project
 | `20261221000000_four_campuses` | UIUC (`illinois.edu`, plus `uiuc.edu`), NIU (`students.niu.edu`, plus `niu.edu`), College of DuPage (`dupage.edu`, plus `cod.edu`) and Boston University (`bu.edu`) named and placed (no app change); Online-view cities Champaign, Boston and New York, Princeton's campus moved to New York (Campuses below) |
 | `20261222000000_open_plan_host` | Online weekly open plans get a host (no app change): the first to join, then the next when they leave (`private.assign_open_host`), with a `host_assigned` push. Deploy `send-push` with it (Weekly open plans below) |
 | `20261222000100_open_plan_flag` | `game_cards.is_open_plan` (1.2.1): the app shows an open plan's host Leave and only the fields they can change. Deploy before the 1.2.1 build |
+| `20261229000000_wind_down` | Wind-down cleanup (no app change): the auth hook lets in email sign-ups only; `recurring_plans.last_date`, set to Jan 15, 2027 on the existing rows; `purge-cron-history` keeps a week of `cron.job_run_details`; dev's Online view samples deleted |
 
 ## Local setup
 
@@ -366,6 +367,7 @@ select private.post_recurring_plans();  -- post now instead of waiting for the n
 - **See them:** `select p.title, p.weekday, p.local_time, p.active, g.id, g.starts_at, g.going_count, g.cancelled_at from private.recurring_plans p left join private.recurring_plan_games l on l.plan_id = p.id left join public.games g on g.id = l.game_id order by p.weekday, g.starts_at;`
 - **Skip a week (holiday):** `select private.cancel_recurring_game('<game id>');`. Everyone going is told, and the job posts the following week.
 - **Change the time, spots or text:** update the row. The change applies from the next week posted. To change the week already up, skip it, or update that game directly.
+- **Last day:** `last_date` is the last campus day a plan is posted for; null keeps it going. The existing plans end on Jan 15, 2027. To carry on after that: `update private.recurring_plans set last_date = null;`.
 - **Pause or stop one:** `update private.recurring_plans set active = false where title = '…';`. The week already posted stays, so skip it too if needed.
 - **Online or round-night rows (1.0, `20261204000100_recurring_virtual`):** set `is_virtual = true` and leave the place columns null to post at the campus center as "Online". Set the four `rotation_*` columns for a round night, with `duration_minutes` equal to its rounds plus breaks. A row the app couldn't have made (wrong length, a kind that can't be online) is refused on insert, so a bad row never stops the job.
 - **Who hosts an online one (`20261222000000_open_plan_host`):** the first person to join, so someone can add the party code. They can edit only the notes and join details, and Leave or Cancel takes only them out: the next person who joined takes over, or masUNO when nobody can. In-person plans keep no host. Don't write "no host" in an online plan's notes.
